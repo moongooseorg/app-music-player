@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">app-music-player</string>
+    <string name="search_hint">Search song, artist or file name</string>
+    <string name="clear_search">Clear search</string>
+    <string name="unknown_artist">Unknown artist</string>
+    <string name="permission_needed">Access to audio files is needed to play your music.</string>
+    <string name="grant_access">Grant access</string>
+    <string name="no_songs">No songs were found on this phone.</string>
+    <string name="no_matches">No songs match your search.</string>
+    <string name="nothing_playing">Nothing playing</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="next">Next song</string>
+    <string name="previous">Previous song</string>
+    <string name="restart">Restart song</string>
+    <string name="shuffle">Shuffle</string>
+</resources>
