@@ -32,7 +32,8 @@ class FakeMediaStore : ContentProvider() {
     private val database = SQLiteDatabase.create(null).apply {
         execSQL(
             "CREATE TABLE audio (${Media._ID} INTEGER, ${Media.TITLE} TEXT, " +
-                "${Media.ARTIST} TEXT, ${Media.DISPLAY_NAME} TEXT, ${Media.IS_MUSIC} INTEGER)",
+                "${Media.ARTIST} TEXT, ${Media.DISPLAY_NAME} TEXT, ${Media.IS_MUSIC} INTEGER, " +
+                "${Media.RELATIVE_PATH} TEXT)",
         )
     }
     private val unplayable = mutableSetOf<Long>()
@@ -48,6 +49,7 @@ class FakeMediaStore : ContentProvider() {
         fileName: String? = "$id.mp3",
         isMusic: Boolean = true,
         playable: Boolean = true,
+        folder: String? = "Music/",
     ) {
         database.insertOrThrow(
             "audio",
@@ -58,6 +60,7 @@ class FakeMediaStore : ContentProvider() {
                 put(Media.ARTIST, artist)
                 put(Media.DISPLAY_NAME, fileName)
                 put(Media.IS_MUSIC, if (isMusic) 1 else 0)
+                put(Media.RELATIVE_PATH, folder)
             },
         )
         if (!playable) unplayable += id

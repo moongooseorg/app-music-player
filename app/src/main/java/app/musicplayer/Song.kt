@@ -5,4 +5,5 @@ data class Song(
     val title: String,
     val artist: String?,
     val fileName: String,
+    val folder: FolderPath = emptyList(),
 )

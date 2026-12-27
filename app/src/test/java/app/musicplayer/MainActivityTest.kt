@@ -22,6 +22,7 @@ import androidx.test.core.app.ActivityScenario
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -214,5 +215,76 @@ class MainActivityTest {
 
         compose.onNodeWithContentDescription("Song position").performTouchInput { click(center) }
         waitUntil("the song moves") { phone.player.currentPosition in 29_000..35_000 }
+    }
+
+    private fun launchWithFolders() {
+        phone.grantAudioPermission()
+        phone.mediaStore.add(1, "Halo Theme", folder = "Music/Game/")
+        phone.mediaStore.add(2, "Numb", folder = "Music/Normal/Linkin Park/")
+        phone.mediaStore.add(3, "The Chain", folder = "Music/Normal/Fleetwood Mac/")
+        phone.mediaStore.add(4, "Voice Memo", folder = "Download/")
+        launch()
+        waitForText("Normal")
+        waitUntil("the service is connected") { phone.service.get().sessions.isNotEmpty() }
+    }
+
+    private fun goBack() = scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+
+    @Test
+    fun drillsDownIntoFoldersAndBackOut() {
+        launchWithFolders()
+        compose.onNodeWithText("Game").assertIsDisplayed()
+        compose.onNodeWithText("2 songs").assertIsDisplayed()
+        compose.onNodeWithText("1 song").assertIsDisplayed()
+
+        compose.onNodeWithText("Normal").performClick()
+        waitForText("Linkin Park")
+        compose.onNodeWithText("Linkin Park").performClick()
+        waitForText("Numb")
+        assertEquals(0, count("The Chain"))
+
+        goBack()
+        waitForText("Fleetwood Mac")
+        goBack()
+        waitForText("Game")
+        goBack()
+        scenario.onActivity { assertTrue(it.isFinishing) }
+    }
+
+    @Test
+    fun tappingTheFolderPathJumpsBack() {
+        launchWithFolders()
+        compose.onNodeWithText("Normal").performClick()
+        waitForText("Linkin Park")
+        compose.onNodeWithText("Phone").performClick()
+        waitForText("Download")
+        compose.onNodeWithText("Music", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun playsAFolderFromItsRowAndFromInside() {
+        launchWithFolders()
+        press("Play Normal")
+        waitUntil("the folder is playing") { phone.player.isPlaying }
+        assertEquals(2, phone.player.mediaItemCount)
+
+        compose.onNodeWithText("Game").performClick()
+        waitForText("Halo Theme")
+        press("Play Game")
+        waitUntil("the open folder is playing") { phone.player.currentMediaItem?.mediaId == "1" }
+        assertEquals(1, phone.player.mediaItemCount)
+    }
+
+    @Test
+    fun searchCoversEveryFolderAndBackLeavesIt() {
+        launchWithFolders()
+        compose.onNodeWithText("Game").performClick()
+        waitForText("Halo Theme")
+        compose.onNode(hasSetTextAction()).performTextInput("numb")
+        waitUntil("the match from another folder is listed") {
+            count("Halo Theme") == 0 && count("Unknown artist") == 1
+        }
+        goBack()
+        waitForText("Halo Theme")
     }
 }

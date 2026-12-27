@@ -16,4 +16,10 @@
     <string name="song_position">Song position</string>
     <string name="position_of_duration">%1$s of %2$s</string>
     <string name="shuffle">Shuffle</string>
+    <string name="storage">Phone</string>
+    <string name="play_folder">Play %1$s</string>
+    <plurals name="song_count">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
 </resources>

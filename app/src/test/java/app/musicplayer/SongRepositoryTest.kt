@@ -29,8 +29,9 @@ class SongRepositoryTest {
 
     @Test
     fun readsEveryField() {
-        mediaStore.add(5, "The Chain", "Fleetwood Mac", "chain.mp3")
-        assertEquals(listOf(Song(5, "The Chain", "Fleetwood Mac", "chain.mp3")), load())
+        mediaStore.add(5, "The Chain", "Fleetwood Mac", "chain.mp3", folder = "Music/Normal/Fleetwood Mac/")
+        val folder = listOf("Music", "Normal", "Fleetwood Mac")
+        assertEquals(listOf(Song(5, "The Chain", "Fleetwood Mac", "chain.mp3", folder)), load())
     }
 
     @Test
@@ -65,6 +66,13 @@ class SongRepositoryTest {
     fun toleratesMissingFileName() {
         mediaStore.add(1, "Song", fileName = null)
         assertEquals("", load().single().fileName)
+    }
+
+    @Test
+    fun songsOutsideAnyFolderAreAtTheTopOfStorage() {
+        mediaStore.add(1, "A", folder = null)
+        mediaStore.add(2, "B", folder = "/")
+        assertEquals(listOf(emptyList<String>(), emptyList()), load().map(Song::folder))
     }
 
     @Test

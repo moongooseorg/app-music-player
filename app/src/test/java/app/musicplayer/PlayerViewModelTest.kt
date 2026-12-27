@@ -197,4 +197,99 @@ class PlayerViewModelTest {
         waitUntil("the service follows") { phone.player.currentPosition == 45_000L }
         assertEquals(1, phone.player.currentMediaItemIndex)
     }
+
+    private fun loadFolders() {
+        phone.mediaStore.add(1, "Halo Theme", folder = "Music/Game/")
+        phone.mediaStore.add(2, "Numb", folder = "Music/Normal/Linkin Park/")
+        phone.mediaStore.add(3, "Somewhere I Belong", folder = "Music/Normal/Linkin Park/")
+        phone.mediaStore.add(4, "The Chain", folder = "Music/Normal/Fleetwood Mac/")
+        phone.mediaStore.add(5, "Voice Memo", folder = "Download/")
+        viewModel.loadSongs()
+        waitUntil("the folders are loaded") { viewModel.openFolder.value != null }
+        connect()
+        idleMain()
+    }
+
+    private val linkinPark = listOf("Music", "Normal", "Linkin Park")
+
+    private fun queuedIds() = (0 until phone.player.mediaItemCount)
+        .map { phone.player.getMediaItemAt(it).mediaId.toLong() }.toSet()
+
+    private fun open(path: FolderPath) {
+        viewModel.openFolder(path)
+        waitUntil("the folder is open") { viewModel.openFolder.value?.path == path }
+    }
+
+    @Test
+    fun opensInTheMusicFolder() {
+        loadFolders()
+        val contents = viewModel.openFolder.value!!
+        assertEquals(listOf("Music"), contents.path)
+        assertEquals(listOf("Game", "Normal"), contents.folders.map(Folder::name))
+    }
+
+    @Test
+    fun playingAFolderQueuesOnlyTheSongsWithinIt() {
+        loadFolders()
+        viewModel.playFolder(linkinPark)
+        waitUntil("the folder is playing") { phone.player.isPlaying }
+        assertEquals(setOf(2L, 3L), queuedIds())
+
+        viewModel.playFolder(listOf("Music", "Normal"))
+        waitUntil("subfolders are included") { queuedIds() == setOf(2L, 3L, 4L) }
+    }
+
+    @Test
+    fun playingAFolderWithoutShuffleStartsAtItsFirstSong() {
+        loadFolders()
+        viewModel.toggleShuffle()
+        viewModel.playFolder(linkinPark)
+        waitUntil("the first song is playing") { phone.player.isPlaying && state.songId == 2L }
+        assertEquals(0, phone.player.currentMediaItemIndex)
+    }
+
+    @Test
+    fun playingAFolderWithoutSongsDoesNothing() {
+        loadFolders()
+        viewModel.playFolder(listOf("Music", "Empty"))
+        idleMain()
+        assertEquals(0, phone.player.mediaItemCount)
+    }
+
+    @Test
+    fun choosingASongQueuesTheOpenFolder() {
+        loadFolders()
+        open(linkinPark)
+        viewModel.play(library.first { it.id == 3L })
+        waitUntil("the song is playing") { phone.player.isPlaying && state.songId == 3L }
+        assertEquals(setOf(2L, 3L), queuedIds())
+    }
+
+    @Test
+    fun choosingASongOutsideTheOpenFolderQueuesTheLibrary() {
+        loadFolders()
+        open(linkinPark)
+        viewModel.play(library.first { it.id == 1L })
+        waitUntil("the song is playing") { phone.player.isPlaying && state.songId == 1L }
+        assertEquals(setOf(1L, 2L, 3L, 4L, 5L), queuedIds())
+    }
+
+    @Test
+    fun playButtonStartsTheOpenFolder() {
+        loadFolders()
+        open(linkinPark)
+        viewModel.togglePlay()
+        waitUntil("the folder is playing") { phone.player.isPlaying }
+        assertEquals(setOf(2L, 3L), queuedIds())
+    }
+
+    @Test
+    fun reloadingKeepsTheOpenFolder() {
+        loadFolders()
+        open(linkinPark)
+        phone.mediaStore.add(6, "Faint", folder = "Music/Normal/Linkin Park/")
+        viewModel.loadSongs()
+        waitUntil("the new song appears") { viewModel.openFolder.value?.songs?.size == 3 }
+        assertEquals(linkinPark, viewModel.openFolder.value?.path)
+    }
 }

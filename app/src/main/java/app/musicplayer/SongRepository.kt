@@ -9,7 +9,13 @@ import kotlinx.coroutines.withContext
 class SongRepository(private val context: Context) {
 
     suspend fun loadSongs(): List<Song> = withContext(Dispatchers.IO) {
-        val columns = arrayOf(Media._ID, Media.TITLE, Media.ARTIST, Media.DISPLAY_NAME)
+        val columns = arrayOf(
+            Media._ID,
+            Media.TITLE,
+            Media.ARTIST,
+            Media.DISPLAY_NAME,
+            Media.RELATIVE_PATH,
+        )
         val songs = mutableListOf<Song>()
         context.contentResolver.query(
             Media.EXTERNAL_CONTENT_URI,
@@ -25,6 +31,7 @@ class SongRepository(private val context: Context) {
                     title = cursor.getString(1) ?: fileName,
                     artist = cursor.getString(2)?.takeIf { it != MediaStore.UNKNOWN_STRING },
                     fileName = fileName,
+                    folder = cursor.getString(4).orEmpty().split('/').filter(String::isNotEmpty),
                 )
             }
         }

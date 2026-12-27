@@ -58,6 +58,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Null until the library has been read. */
+    private val openPath = MutableStateFlow<FolderPath?>(null)
+
+    @kotlin.OptIn(ExperimentalCoroutinesApi::class)
+    val openFolder: StateFlow<FolderContents?> = combine(_songs, openPath, ::Pair)
+        .mapLatest { (songs, path) ->
+            if (songs == null || path == null) null else folderContents(songs, path)
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private val _player = MutableStateFlow(PlayerState())
     val player: StateFlow<PlayerState> = _player.asStateFlow()
 
@@ -97,20 +108,45 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun loadSongs() {
-        viewModelScope.launch { _songs.value = repository.loadSongs() }
+        viewModelScope.launch {
+            val songs = repository.loadSongs()
+            _songs.value = songs
+            openPath.value = openPath.value?.let { nearestFolderWithSongs(songs, it) }
+                ?: homeFolder(songs)
+        }
     }
 
     fun search(query: String) {
         _query.value = query
     }
 
-    /** Plays the song, with the rest of the library queued behind it. */
-    fun play(song: Song) {
+    fun openFolder(path: FolderPath) {
+        openPath.value = path
+    }
+
+    /** Plays everything in the folder and its subfolders, and nothing else. */
+    fun playFolder(path: FolderPath) {
         val controller = controller ?: return
+        val queue = songsUnder(_songs.value.orEmpty(), path)
+        if (queue.isEmpty()) return
+        start(queue, if (controller.shuffleModeEnabled) queue.indices.random() else 0)
+    }
+
+    /**
+     * Plays the song, followed by the rest of the open folder. A song found by search outside that
+     * folder is followed by the rest of the library instead.
+     */
+    fun play(song: Song) {
         val library = _songs.value.orEmpty()
-        val index = library.indexOfFirst { it.id == song.id }
-        if (index < 0) return
-        controller.setMediaItems(library.map(Song::toMediaItem), index, 0)
+        val folder = songsUnder(library, openPath.value.orEmpty())
+        val queue = if (song in folder) folder else library
+        val index = queue.indexOf(song)
+        if (index >= 0) start(queue, index)
+    }
+
+    private fun start(queue: List<Song>, index: Int) {
+        val controller = controller ?: return
+        controller.setMediaItems(queue.map(Song::toMediaItem), index, 0)
         controller.prepare()
         controller.play()
     }
@@ -119,11 +155,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val controller = controller ?: return
         if (controller.mediaItemCount > 0) {
             Util.handlePlayPauseButtonAction(controller)
-            return
+        } else {
+            playFolder(openPath.value.orEmpty())
         }
-        val library = _songs.value.orEmpty()
-        val first = if (controller.shuffleModeEnabled) library.randomOrNull() else library.firstOrNull()
-        first?.let(::play)
     }
 
     fun next() {

@@ -1,5 +1,6 @@
 package app.musicplayer
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
@@ -61,6 +62,15 @@ fun PlayerScreen(
     val query by viewModel.query.collectAsStateWithLifecycle()
     val player by viewModel.player.collectAsStateWithLifecycle()
 
+    val folder by viewModel.openFolder.collectAsStateWithLifecycle()
+    val path = folder?.path.orEmpty()
+    val searching = query.isNotBlank()
+
+    // Back leaves the search, then climbs out of folders, and only then closes the app.
+    BackHandler(enabled = searching || (path.isNotEmpty() && path != homeFolder(songs.orEmpty()))) {
+        if (searching) viewModel.search("") else viewModel.openFolder(path.dropLast(1))
+    }
+
     Scaffold(
         modifier = Modifier.imePadding(),
         topBar = { SearchField(query, viewModel::search) },
@@ -70,8 +80,17 @@ fun PlayerScreen(
             when {
                 songs == null -> Unit
                 songs.isNullOrEmpty() -> Message(R.string.no_songs)
-                results.isEmpty() && query.isNotBlank() -> Message(R.string.no_matches)
-                else -> SongList(results, player.songId, viewModel::play)
+                searching && results.isEmpty() -> Message(R.string.no_matches)
+                searching -> SongList(results, player.songId, viewModel::play)
+                else -> folder?.let {
+                    FolderBrowser(
+                        contents = it,
+                        currentSongId = player.songId,
+                        onOpenFolder = viewModel::openFolder,
+                        onPlayFolder = viewModel::playFolder,
+                        onPlaySong = viewModel::play,
+                    )
+                }
             }
         }
     }
@@ -105,38 +124,40 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
 
 @Composable
 private fun SongList(songs: List<Song>, currentId: Long?, onPlay: (Song) -> Unit) {
-    val focusManager = LocalFocusManager.current
     LazyColumn(Modifier.fillMaxSize()) {
-        items(songs, key = Song::id) { song ->
-            val current = song.id == currentId
-            ListItem(
-                modifier = Modifier.clickable {
-                    focusManager.clearFocus()
-                    onPlay(song)
-                },
-                headlineContent = {
-                    Text(
-                        song.title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = if (current) FontWeight.Bold else null,
-                        color = if (current) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        song.artist ?: stringResource(R.string.unknown_artist),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+        items(songs, key = Song::id) { song -> SongRow(song, song.id == currentId, onPlay) }
+    }
+}
+
+@Composable
+fun SongRow(song: Song, current: Boolean, onPlay: (Song) -> Unit) {
+    val focusManager = LocalFocusManager.current
+    ListItem(
+        modifier = Modifier.clickable {
+            focusManager.clearFocus()
+            onPlay(song)
+        },
+        headlineContent = {
+            Text(
+                song.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontWeight = if (current) FontWeight.Bold else null,
+                color = if (current) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
                 },
             )
-        }
-    }
+        },
+        supportingContent = {
+            Text(
+                song.artist ?: stringResource(R.string.unknown_artist),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+    )
 }
 
 @Composable
