@@ -87,15 +87,22 @@ class FakeMediaStore : ContentProvider() {
     override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0
     override fun update(uri: Uri, v: ContentValues?, s: String?, args: Array<out String>?) = 0
 
-    /** One minute of 8 kHz, 8-bit mono silence. */
+    /**
+     * One minute of 8 kHz mono silence. It is A-law because Robolectric cannot decode that, which
+     * makes playback follow the clock. Its fake speaker would take in a whole PCM song at once.
+     */
     private fun silence(): ByteArray {
         val size = 8_000 * 60
         return ByteBuffer.allocate(44 + size).order(ByteOrder.LITTLE_ENDIAN).apply {
             put("RIFF".toByteArray()).putInt(36 + size).put("WAVEfmt ".toByteArray())
-            putInt(16).putShort(1).putShort(1).putInt(8_000).putInt(8_000).putShort(1).putShort(8)
+            putInt(16).putShort(WAVE_FORMAT_ALAW).putShort(1).putInt(8_000).putInt(8_000).putShort(1).putShort(8)
             put("data".toByteArray()).putInt(size)
-            while (hasRemaining()) put(0x80.toByte())
+            while (hasRemaining()) put(0xD5.toByte())
         }.array()
+    }
+
+    private companion object {
+        const val WAVE_FORMAT_ALAW: Short = 6
     }
 }
 
@@ -110,7 +117,15 @@ class FakePhone {
     /** The player inside the service, available once something has connected to it. */
     val player: Player get() = service.get().sessions.single().player
 
+    /** What the player was doing, for the message of a wait that timed out. */
+    private fun describe(): String = service.get().sessions.firstOrNull()?.player?.run {
+        "Player: item $currentMediaItemIndex of $mediaItemCount (id ${currentMediaItem?.mediaId}), " +
+            "position $currentPosition, state $playbackState, playWhenReady $playWhenReady, " +
+            "suppression $playbackSuppressionReason, shuffle $shuffleModeEnabled, error $playerError"
+    } ?: "No player."
+
     init {
+        describePlayer = ::describe
         val component = ComponentName(app, PlaybackService::class.java)
         val bind = Intent(MediaSessionService.SERVICE_INTERFACE).setComponent(component)
         shadowOf(app).setComponentNameAndServiceForBindService(component, service.get().onBind(bind))
@@ -119,6 +134,8 @@ class FakePhone {
     fun grantAudioPermission() =
         shadowOf(app).grantPermissions(Manifest.permission.READ_MEDIA_AUDIO)
 }
+
+private var describePlayer: () -> String = { "" }
 
 fun idleMain() = shadowOf(Looper.getMainLooper()).idle()
 
@@ -129,10 +146,12 @@ fun idleMain() = shadowOf(Looper.getMainLooper()).idle()
 fun waitUntil(what: String, condition: () -> Boolean) {
     val deadline = System.nanoTime() + 10_000_000_000
     while (true) {
+        SystemClock.setCurrentTimeMillis(SystemClock.uptimeMillis() + 20)
         idleMain()
         if (condition()) return
-        if (System.nanoTime() > deadline) throw AssertionError("Timed out waiting until $what")
-        SystemClock.setCurrentTimeMillis(SystemClock.uptimeMillis() + 20)
+        if (System.nanoTime() > deadline) {
+            throw AssertionError("Timed out waiting until $what. ${describePlayer()}")
+        }
         Thread.sleep(5)
     }
 }

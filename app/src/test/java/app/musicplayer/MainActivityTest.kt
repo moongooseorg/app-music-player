@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import org.junit.After
@@ -200,5 +202,17 @@ class MainActivityTest {
         press("Pause")
         waitForButton("Play")
         waitUntil("playback pauses") { !phone.player.playWhenReady }
+    }
+
+    @Test
+    fun seekBarAdvancesAndMovesTheSong() {
+        launchWithSongs()
+        compose.onNodeWithText("Breathe").performClick()
+        waitUntil("the song is playing") { phone.player.isPlaying }
+        waitForText("1:00")
+        waitForText("0:01")
+
+        compose.onNodeWithContentDescription("Song position").performTouchInput { click(center) }
+        waitUntil("the song moves") { phone.player.currentPosition in 29_000..35_000 }
     }
 }

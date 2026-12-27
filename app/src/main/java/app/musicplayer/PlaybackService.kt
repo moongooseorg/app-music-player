@@ -12,6 +12,8 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
@@ -83,6 +85,13 @@ class PlaybackService : MediaSessionService() {
 @OptIn(UnstableApi::class)
 fun createExoPlayer(context: android.content.Context): ExoPlayer =
     ExoPlayer.Builder(context)
+        // Makes formats without a seek table, such as raw AAC, seekable too.
+        .setMediaSourceFactory(
+            DefaultMediaSourceFactory(
+                context,
+                DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true),
+            ),
+        )
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)

@@ -73,8 +73,10 @@ class PlayerViewModelTest {
         viewModel.next()
         viewModel.previous()
         viewModel.restart()
+        viewModel.seekTo(5_000)
         viewModel.toggleShuffle()
         assertEquals(PlayerState(), state)
+        assertEquals(Progress(), viewModel.progress.value)
     }
 
     @Test
@@ -182,5 +184,17 @@ class PlayerViewModelTest {
         waitUntil("shuffle is off") { !state.shuffle && !phone.player.shuffleModeEnabled }
         viewModel.toggleShuffle()
         waitUntil("shuffle is on") { state.shuffle && phone.player.shuffleModeEnabled }
+    }
+
+    @Test
+    fun seekingMovesPlaybackAndProgressEvenWhilePaused() {
+        loadLibrary()
+        playInOrder(1)
+        viewModel.togglePlay()
+        waitUntil("playback pauses") { !phone.player.playWhenReady }
+        viewModel.seekTo(45_000)
+        assertEquals(Progress(45_000, 60_000), viewModel.progress.value)
+        waitUntil("the service follows") { phone.player.currentPosition == 45_000L }
+        assertEquals(1, phone.player.currentMediaItemIndex)
     }
 }

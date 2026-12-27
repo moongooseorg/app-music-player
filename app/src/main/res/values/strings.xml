@@ -13,5 +13,7 @@
     <string name="next">Next song</string>
     <string name="previous">Previous song</string>
     <string name="restart">Restart song</string>
+    <string name="song_position">Song position</string>
+    <string name="position_of_duration">%1$s of %2$s</string>
     <string name="shuffle">Shuffle</string>
 </resources>

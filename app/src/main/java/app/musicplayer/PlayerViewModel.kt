@@ -15,12 +15,16 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -32,6 +36,9 @@ data class PlayerState(
     val showPause: Boolean = false,
     val shuffle: Boolean = true,
 )
+
+/** [durationMs] is 0 while it is unknown. */
+data class Progress(val positionMs: Long = 0, val durationMs: Long = 0)
 
 @OptIn(UnstableApi::class)
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
@@ -54,6 +61,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _player = MutableStateFlow(PlayerState())
     val player: StateFlow<PlayerState> = _player.asStateFlow()
 
+    private val _progress = MutableStateFlow(Progress())
+    val progress: StateFlow<Progress> = _progress.asStateFlow()
+
     private var controller: MediaController? = null
     private val controllerFuture = MediaController.Builder(
         application,
@@ -75,6 +85,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             },
             ContextCompat.getMainExecutor(application),
         )
+        // The player does not announce its position, so it is read regularly while on screen.
+        viewModelScope.launch {
+            _progress.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { visible ->
+                while (visible) {
+                    refreshProgress()
+                    delay(PROGRESS_INTERVAL_MS)
+                }
+            }
+        }
     }
 
     fun loadSongs() {
@@ -115,8 +134,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         controller?.seekToPrevious()
     }
 
-    fun restart() {
-        controller?.seekTo(0)
+    fun restart() = seekTo(0)
+
+    fun seekTo(positionMs: Long) {
+        controller?.seekTo(positionMs)
+        refreshProgress()
     }
 
     fun toggleShuffle() {
@@ -131,10 +153,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             showPause = !Util.shouldShowPlayButton(player),
             shuffle = player.shuffleModeEnabled,
         )
+        refreshProgress()
+    }
+
+    private fun refreshProgress() {
+        val controller = controller ?: return
+        val duration = controller.duration.coerceAtLeast(0)
+        _progress.value = Progress(controller.currentPosition.coerceIn(0, duration), duration)
     }
 
     override fun onCleared() {
         MediaController.releaseFuture(controllerFuture)
+    }
+
+    private companion object {
+        const val PROGRESS_INTERVAL_MS = 250L
     }
 }
 
