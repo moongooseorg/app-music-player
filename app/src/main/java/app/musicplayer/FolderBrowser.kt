@@ -11,8 +11,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,26 +27,44 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
+/**
+ * Lists what is in a folder or playlist. Used both for playing music and for adding it to a
+ * playlist, which differ in the actions beside each row.
+ */
 @Composable
 fun FolderBrowser(
     contents: FolderContents,
-    currentSongId: Long?,
     onOpenFolder: (FolderPath) -> Unit,
-    onPlayFolder: (FolderPath) -> Unit,
-    onPlaySong: (Song) -> Unit,
+    folderAction: @Composable (FolderPath) -> Unit,
+    onOpenPlaylist: (String) -> Unit = {},
+    playlistAction: @Composable (id: String, name: String) -> Unit = { _, _ -> },
+    songRow: @Composable (Song) -> Unit,
 ) {
+    val playlist = contents.playlist
     // Remembers how far each folder was scrolled, for when it is returned to.
     val scrollPositions = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()) {
-        PathBar(contents.path, onOpenFolder, onPlayFolder)
-        scrollPositions.SaveableStateProvider(contents.path.joinToString("/")) {
+        PathBar(contents, onOpenFolder) {
+            if (playlist == null) {
+                folderAction(contents.path)
+            } else {
+                playlistAction(playlist.id, playlist.name)
+            }
+        }
+        if (playlist != null && contents.songs.isEmpty()) {
+            Message(R.string.playlist_empty)
+            return@Column
+        }
+        val place = playlist?.let { "playlist:${it.id}" } ?: contents.path.joinToString("/")
+        scrollPositions.SaveableStateProvider(place) {
             LazyColumn(Modifier.fillMaxSize()) {
-                items(contents.folders, key = Folder::name) { folder ->
-                    FolderRow(folder, onOpenFolder, onPlayFolder)
+                items(contents.playlists, key = { "playlist:${it.id}" }) {
+                    PlaylistRow(it, onOpenPlaylist, playlistAction)
                 }
-                items(contents.songs, key = Song::id) { song ->
-                    SongRow(song, song.id == currentSongId, onPlaySong)
+                items(contents.folders, key = { "folder:${it.name}" }) {
+                    FolderRow(it, onOpenFolder, folderAction)
                 }
+                items(contents.songs, key = Song::id) { songRow(it) }
             }
         }
     }
@@ -55,12 +73,15 @@ fun FolderBrowser(
 /** Shows where the open folder is. Tapping a name goes back to it. */
 @Composable
 private fun PathBar(
-    path: FolderPath,
+    contents: FolderContents,
     onOpenFolder: (FolderPath) -> Unit,
-    onPlayFolder: (FolderPath) -> Unit,
+    action: @Composable () -> Unit,
 ) {
+    val path = contents.path
     val scroll = rememberScrollState()
-    LaunchedEffect(path, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+    LaunchedEffect(contents.path, contents.playlist?.id, scroll.maxValue) {
+        scroll.scrollTo(scroll.maxValue)
+    }
 
     Row(
         Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp),
@@ -71,43 +92,66 @@ private fun PathBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (depth in 0..path.size) {
-                if (depth > 0) Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (depth > 0) PathSeparator()
                 TextButton(onClick = { onOpenFolder(path.take(depth)) }) {
                     Text(folderName(path.take(depth)))
                 }
             }
+            contents.playlist?.let {
+                PathSeparator()
+                Text(
+                    it.name,
+                    Modifier.padding(horizontal = 12.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
         }
-        PlayFolderButton(path, onPlayFolder)
+        action()
     }
 }
+
+@Composable
+private fun PathSeparator() = Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
 private fun FolderRow(
     folder: Folder,
-    onOpenFolder: (FolderPath) -> Unit,
-    onPlayFolder: (FolderPath) -> Unit,
+    onOpen: (FolderPath) -> Unit,
+    action: @Composable (FolderPath) -> Unit,
 ) {
     ListItem(
-        modifier = Modifier.clickable { onOpenFolder(folder.path) },
+        modifier = Modifier.clickable { onOpen(folder.path) },
         leadingContent = { Icon(painterResource(R.drawable.ic_folder), contentDescription = null) },
         headlineContent = { Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = {
-            Text(pluralStringResource(R.plurals.song_count, folder.songCount, folder.songCount))
-        },
-        trailingContent = { PlayFolderButton(folder.path, onPlayFolder) },
+        supportingContent = { SongCount(folder.songCount) },
+        trailingContent = { action(folder.path) },
     )
 }
 
 @Composable
-private fun PlayFolderButton(path: FolderPath, onPlayFolder: (FolderPath) -> Unit) {
-    IconButton(onClick = { onPlayFolder(path) }) {
-        Icon(
-            painterResource(R.drawable.ic_play),
-            stringResource(R.string.play_folder, folderName(path)),
-            tint = MaterialTheme.colorScheme.primary,
-        )
-    }
+private fun PlaylistRow(
+    playlist: PlaylistSummary,
+    onOpen: (String) -> Unit,
+    action: @Composable (id: String, name: String) -> Unit,
+) {
+    ListItem(
+        modifier = Modifier.clickable { onOpen(playlist.id) },
+        colors = ListItemDefaults.colors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            leadingIconColor = MaterialTheme.colorScheme.primary,
+        ),
+        leadingContent = {
+            Icon(painterResource(R.drawable.ic_playlist), stringResource(R.string.playlist))
+        },
+        headlineContent = { Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = { SongCount(playlist.songCount) },
+        trailingContent = { action(playlist.id, playlist.name) },
+    )
 }
 
 @Composable
-private fun folderName(path: FolderPath) = path.lastOrNull() ?: stringResource(R.string.storage)
+fun SongCount(count: Int) = Text(pluralStringResource(R.plurals.song_count, count, count))
+
+@Composable
+fun folderName(path: FolderPath) = path.lastOrNull() ?: stringResource(R.string.storage)

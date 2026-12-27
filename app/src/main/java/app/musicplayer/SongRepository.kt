@@ -31,7 +31,7 @@ class SongRepository(private val context: Context) {
                     title = cursor.getString(1) ?: fileName,
                     artist = cursor.getString(2)?.takeIf { it != MediaStore.UNKNOWN_STRING },
                     fileName = fileName,
-                    folder = cursor.getString(4).orEmpty().split('/').filter(String::isNotEmpty),
+                    folder = folderPath(cursor.getString(4).orEmpty()),
                 )
             }
         }

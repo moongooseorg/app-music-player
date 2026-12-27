@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
                 dynamicLightColorScheme(context)
             }
             MaterialTheme(colorScheme = colors) {
-                PlayerScreen(
+                MusicApp(
                     viewModel = viewModel,
                     hasPermission = hasPermission,
                     onRequestPermission = { permissionRequest.launch(PERMISSION) },

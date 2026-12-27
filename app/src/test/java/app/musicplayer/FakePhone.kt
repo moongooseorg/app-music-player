@@ -17,6 +17,7 @@ import android.provider.MediaStore
 import android.provider.MediaStore.Audio.Media
 import androidx.media3.common.Player
 import androidx.media3.session.MediaSessionService
+import kotlinx.coroutines.runBlocking
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -129,6 +130,7 @@ class FakePhone {
 
     init {
         describePlayer = ::describe
+        forgetPlaylists(app)
         val component = ComponentName(app, PlaybackService::class.java)
         val bind = Intent(MediaSessionService.SERVICE_INTERFACE).setComponent(component)
         shadowOf(app).setComponentNameAndServiceForBindService(component, service.get().onBind(bind))
@@ -139,6 +141,20 @@ class FakePhone {
 }
 
 private var describePlayer: () -> String = { "" }
+
+private val usedFolders = mutableSetOf<File>()
+
+/**
+ * Android keeps the first application object it sees for as long as the process runs, so activities
+ * in later tests still use the files of the first one. Clearing every folder used so far gives each
+ * test a clean start.
+ */
+private fun forgetPlaylists(app: Application) {
+    // Loading waits for any save still under way.
+    runBlocking { PlaylistStore(app).load() }
+    usedFolders += app.filesDir
+    usedFolders.forEach { folder -> folder.listFiles()?.forEach(File::delete) }
+}
 
 fun idleMain() = shadowOf(Looper.getMainLooper()).idle()
 

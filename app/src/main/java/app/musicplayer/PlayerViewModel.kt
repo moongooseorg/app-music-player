@@ -27,7 +27,9 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 data class PlayerState(
     val songId: Long? = null,
@@ -41,10 +43,14 @@ data class PlayerState(
 /** [durationMs] is 0 while it is unknown. */
 data class Progress(val positionMs: Long = 0, val durationMs: Long = 0)
 
+/** The folder being looked at, or a playlist opened from it. */
+private data class Location(val folder: FolderPath, val playlistId: String? = null)
+
 @OptIn(UnstableApi::class)
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = SongRepository(application)
+    private val playlistStore = PlaylistStore(application)
 
     /** Null until the library has been read. */
     private val _songs = MutableStateFlow<List<Song>?>(null)
@@ -59,13 +65,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Sorted by name. Null until they have been read. */
+    private val _playlists = MutableStateFlow<List<Playlist>?>(null)
+    val playlists: StateFlow<List<Playlist>?> = _playlists.asStateFlow()
+
     /** Null until the library has been read. */
-    private val openPath = MutableStateFlow<FolderPath?>(null)
+    private val location = MutableStateFlow<Location?>(null)
 
     @kotlin.OptIn(ExperimentalCoroutinesApi::class)
-    val openFolder: StateFlow<FolderContents?> = combine(_songs, openPath, ::Pair)
-        .mapLatest { (songs, path) ->
-            if (songs == null || path == null) null else folderContents(songs, path)
+    val openFolder: StateFlow<FolderContents?> = combine(_songs, location, _playlists, ::Triple)
+        .mapLatest { (songs, location, playlists) ->
+            if (songs == null || location == null || playlists == null) {
+                null
+            } else {
+                contentsOf(location, songs, playlists)
+            }
         }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -83,6 +97,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     ).buildAsync()
 
     init {
+        viewModelScope.launch { _playlists.value = playlistStore.load() }
         controllerFuture.addListener(
             {
                 if (!controllerFuture.isCancelled) {
@@ -112,8 +127,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val songs = repository.loadSongs()
             _songs.value = songs
-            openPath.value = openPath.value?.let { nearestFolderWithSongs(songs, it) }
-                ?: homeFolder(songs)
+            location.update {
+                it?.copy(folder = nearestFolderWithSongs(songs, it.folder))
+                    ?: Location(homeFolder(songs))
+            }
         }
     }
 
@@ -122,25 +139,82 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun openFolder(path: FolderPath) {
-        openPath.value = path
+        location.value = Location(path)
     }
 
+    fun openPlaylist(id: String) {
+        location.update { it?.copy(playlistId = id) }
+    }
+
+    /** Returns the new playlist's id, or null when the playlists are still being read. */
+    fun createPlaylist(name: String): String? {
+        if (_playlists.value == null) return null
+        val id = UUID.randomUUID().toString()
+        changePlaylists { it + Playlist(id, name) }
+        return id
+    }
+
+    fun changePlaylist(id: String, change: (Playlist) -> Playlist) =
+        changePlaylists { all -> all.map { if (it.id == id) change(it) else it } }
+
+    fun deletePlaylist(id: String) = changePlaylists { all -> all.filterNot { it.id == id } }
+
+    private fun changePlaylists(change: (List<Playlist>) -> List<Playlist>) {
+        val changed = change(_playlists.value ?: return).sortedByName()
+        _playlists.value = changed
+        playlistStore.save(changed)
+    }
+
+    /** Playlists are listed only in the folder the app opens in. */
+    private fun contentsOf(
+        location: Location,
+        songs: List<Song>,
+        playlists: List<Playlist>,
+    ): FolderContents {
+        val open = playlists.find { it.id == location.playlistId }
+        if (open != null) {
+            return FolderContents(location.folder, emptyList(), songsIn(songs, open), playlist = open)
+        }
+        val contents = folderContents(songs, location.folder)
+        if (location.folder != homeFolder(songs)) return contents
+        return contents.copy(
+            playlists = playlists.map { PlaylistSummary(it.id, it.name, songsIn(songs, it).size) },
+        )
+    }
+
+    /** Every song in the open playlist, or in the open folder and its subfolders. */
+    private fun openSongs(): List<Song> {
+        val library = _songs.value.orEmpty()
+        val playlist = playlistWithId(location.value?.playlistId)
+        return if (playlist != null) {
+            songsIn(library, playlist)
+        } else {
+            songsUnder(library, location.value?.folder.orEmpty())
+        }
+    }
+
+    private fun playlistWithId(id: String?) = _playlists.value?.find { it.id == id }
+
     /** Plays everything in the folder and its subfolders, and nothing else. */
-    fun playFolder(path: FolderPath) {
+    fun playFolder(path: FolderPath) = playAll(songsUnder(_songs.value.orEmpty(), path))
+
+    fun playPlaylist(id: String) {
+        playlistWithId(id)?.let { playAll(songsIn(_songs.value.orEmpty(), it)) }
+    }
+
+    private fun playAll(queue: List<Song>) {
         val controller = controller ?: return
-        val queue = songsUnder(_songs.value.orEmpty(), path)
         if (queue.isEmpty()) return
         start(queue, if (controller.shuffleModeEnabled) queue.indices.random() else 0)
     }
 
     /**
-     * Plays the song, followed by the rest of the open folder. A song found by search outside that
-     * folder is followed by the rest of the library instead.
+     * Plays the song, followed by the rest of the open folder or playlist. A song found by search
+     * outside that is followed by the rest of the library instead.
      */
     fun play(song: Song) {
-        val library = _songs.value.orEmpty()
-        val folder = songsUnder(library, openPath.value.orEmpty())
-        val queue = if (song in folder) folder else library
+        val open = openSongs()
+        val queue = if (song in open) open else _songs.value.orEmpty()
         val index = queue.indexOf(song)
         if (index >= 0) start(queue, index)
     }
@@ -157,7 +231,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (controller.mediaItemCount > 0) {
             Util.handlePlayPauseButtonAction(controller)
         } else {
-            playFolder(openPath.value.orEmpty())
+            playAll(openSongs())
         }
     }
 

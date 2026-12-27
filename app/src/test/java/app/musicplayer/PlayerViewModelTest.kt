@@ -338,4 +338,100 @@ class PlayerViewModelTest {
         waitUntil("the previous song is current") { phone.player.currentMediaItemIndex == 1 }
         assertTrue(state.repeatOne)
     }
+
+    /** A playlist with one linked folder and one single song: songs 1, 2 and 3. */
+    private fun createMix(): String {
+        waitUntil("the playlists are loaded") { viewModel.playlists.value != null }
+        val id = viewModel.createPlaylist("Mix")!!
+        viewModel.changePlaylist(id) { it.withFolder(linkinPark) }
+        viewModel.changePlaylist(id) { it.withSong(library.first { song -> song.id == 1L }.path) }
+        return id
+    }
+
+    private fun openPlaylist(id: String) {
+        viewModel.openPlaylist(id)
+        waitUntil("the playlist is open") { viewModel.openFolder.value?.playlist?.id == id }
+    }
+
+    @Test
+    fun playlistsAreListedOnlyInTheOpeningFolder() {
+        loadFolders()
+        val id = createMix()
+        waitUntil("the playlist is listed with its song count") {
+            viewModel.openFolder.value?.playlists == listOf(PlaylistSummary(id, "Mix", 3))
+        }
+        open(linkinPark)
+        assertEquals(emptyList<PlaylistSummary>(), viewModel.openFolder.value?.playlists)
+    }
+
+    @Test
+    fun openingAPlaylistShowsAllItsSongsByTitle() {
+        loadFolders()
+        openPlaylist(createMix())
+        assertEquals(
+            listOf("Halo Theme", "Numb", "Somewhere I Belong"),
+            viewModel.openFolder.value?.songs?.map(Song::title),
+        )
+    }
+
+    @Test
+    fun playingAPlaylistQueuesOnlyItsSongs() {
+        loadFolders()
+        viewModel.playPlaylist(createMix())
+        waitUntil("the playlist is playing") { phone.player.isPlaying }
+        assertEquals(setOf(1L, 2L, 3L), queuedIds())
+    }
+
+    @Test
+    fun choosingASongInAPlaylistQueuesThePlaylist() {
+        loadFolders()
+        openPlaylist(createMix())
+        viewModel.play(library.first { it.id == 3L })
+        waitUntil("the song is playing") { phone.player.isPlaying && state.songId == 3L }
+        assertEquals(setOf(1L, 2L, 3L), queuedIds())
+    }
+
+    @Test
+    fun playButtonStartsTheOpenPlaylist() {
+        loadFolders()
+        openPlaylist(createMix())
+        viewModel.togglePlay()
+        waitUntil("the playlist is playing") { phone.player.isPlaying }
+        assertEquals(setOf(1L, 2L, 3L), queuedIds())
+    }
+
+    @Test
+    fun songsCopiedIntoALinkedFolderJoinThePlaylist() {
+        loadFolders()
+        openPlaylist(createMix())
+        phone.mediaStore.add(6, "Faint", folder = "Music/Normal/Linkin Park/")
+        viewModel.loadSongs()
+        waitUntil("the new song appears") { viewModel.openFolder.value?.songs?.size == 4 }
+    }
+
+    @Test
+    fun deletingTheOpenPlaylistReturnsToTheFolder() {
+        loadFolders()
+        val id = createMix()
+        openPlaylist(id)
+        viewModel.deletePlaylist(id)
+        waitUntil("the folder is shown") {
+            viewModel.openFolder.value?.run { playlist == null && path == listOf("Music") } == true
+        }
+    }
+
+    @Test
+    fun playlistsSurviveARestart() {
+        loadFolders()
+        createMix()
+        val saved = viewModel.playlists.value
+        store.clear()
+        viewModel = ViewModelProvider(
+            store,
+            ViewModelProvider.AndroidViewModelFactory(phone.app),
+        )[PlayerViewModel::class.java]
+        assertNull(viewModel.playlists.value)
+        assertNull(viewModel.createPlaylist("Too early"))
+        waitUntil("the playlists are back") { viewModel.playlists.value == saved }
+    }
 }

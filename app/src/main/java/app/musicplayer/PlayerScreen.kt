@@ -47,16 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
-fun PlayerScreen(
-    viewModel: PlayerViewModel,
-    hasPermission: Boolean,
-    onRequestPermission: () -> Unit,
-) {
-    if (!hasPermission) {
-        PermissionPrompt(onRequestPermission)
-        return
-    }
-
+fun PlayerScreen(viewModel: PlayerViewModel, onManagePlaylists: () -> Unit) {
     val songs by viewModel.songs.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -64,16 +55,42 @@ fun PlayerScreen(
 
     val folder by viewModel.openFolder.collectAsStateWithLifecycle()
     val path = folder?.path.orEmpty()
+    val inPlaylist = folder?.playlist != null
     val searching = query.isNotBlank()
+    val focusManager = LocalFocusManager.current
 
-    // Back leaves the search, then climbs out of folders, and only then closes the app.
-    BackHandler(enabled = searching || (path.isNotEmpty() && path != homeFolder(songs.orEmpty()))) {
-        if (searching) viewModel.search("") else viewModel.openFolder(path.dropLast(1))
+    // Back leaves the search, then the playlist or folder, and only then closes the app.
+    val belowHome = path.isNotEmpty() && path != homeFolder(songs.orEmpty())
+    BackHandler(enabled = searching || inPlaylist || belowHome) {
+        when {
+            searching -> viewModel.search("")
+            inPlaylist -> viewModel.openFolder(path)
+            else -> viewModel.openFolder(path.dropLast(1))
+        }
+    }
+
+    val songRow: @Composable (Song) -> Unit = { song ->
+        SongRow(
+            song,
+            Modifier.clickable {
+                focusManager.clearFocus()
+                viewModel.play(song)
+            },
+            current = song.id == player.songId,
+        )
     }
 
     Scaffold(
         modifier = Modifier.imePadding(),
-        topBar = { SearchField(query, viewModel::search) },
+        topBar = {
+            Row(
+                Modifier.statusBarsPadding().padding(start = 4.dp, end = 16.dp).padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ControlButton(R.drawable.ic_playlist, R.string.manage_playlists, onManagePlaylists)
+                SearchField(query, viewModel::search, Modifier.weight(1f).padding(start = 4.dp))
+            }
+        },
         bottomBar = { PlayerControls(player, viewModel) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -81,14 +98,21 @@ fun PlayerScreen(
                 songs == null -> Unit
                 songs.isNullOrEmpty() -> Message(R.string.no_songs)
                 searching && results.isEmpty() -> Message(R.string.no_matches)
-                searching -> SongList(results, player.songId, viewModel::play)
+                searching -> LazyColumn(Modifier.fillMaxSize()) {
+                    items(results, key = Song::id) { songRow(it) }
+                }
                 else -> folder?.let {
                     FolderBrowser(
                         contents = it,
-                        currentSongId = player.songId,
                         onOpenFolder = viewModel::openFolder,
-                        onPlayFolder = viewModel::playFolder,
-                        onPlaySong = viewModel::play,
+                        folderAction = { path ->
+                            PlayButton(folderName(path)) { viewModel.playFolder(path) }
+                        },
+                        onOpenPlaylist = viewModel::openPlaylist,
+                        playlistAction = { id, name ->
+                            PlayButton(name) { viewModel.playPlaylist(id) }
+                        },
+                        songRow = songRow,
                     )
                 }
             }
@@ -97,15 +121,12 @@ fun PlayerScreen(
 }
 
 @Composable
-private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
+fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
     val focusManager = LocalFocusManager.current
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
-        modifier = Modifier
-            .statusBarsPadding()
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth(),
         placeholder = { Text(stringResource(R.string.search_hint)) },
         singleLine = true,
         trailingIcon = {
@@ -123,20 +144,27 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
 }
 
 @Composable
-private fun SongList(songs: List<Song>, currentId: Long?, onPlay: (Song) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize()) {
-        items(songs, key = Song::id) { song -> SongRow(song, song.id == currentId, onPlay) }
+private fun PlayButton(name: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            painterResource(R.drawable.ic_play),
+            stringResource(R.string.play_folder, name),
+            tint = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 
+/** What tapping the row does is up to the [modifier]. */
 @Composable
-fun SongRow(song: Song, current: Boolean, onPlay: (Song) -> Unit) {
-    val focusManager = LocalFocusManager.current
+fun SongRow(
+    song: Song,
+    modifier: Modifier,
+    current: Boolean = false,
+    trailing: @Composable (() -> Unit)? = null,
+) {
     ListItem(
-        modifier = Modifier.clickable {
-            focusManager.clearFocus()
-            onPlay(song)
-        },
+        modifier = modifier,
+        trailingContent = trailing,
         headlineContent = {
             Text(
                 song.title,
@@ -223,7 +251,7 @@ private fun PlayerControls(player: PlayerState, viewModel: PlayerViewModel) {
 }
 
 @Composable
-private fun ControlButton(
+fun ControlButton(
     @DrawableRes icon: Int,
     @StringRes label: Int,
     onClick: () -> Unit,
@@ -234,14 +262,14 @@ private fun ControlButton(
 }
 
 @Composable
-private fun Message(@StringRes text: Int) {
+fun Message(@StringRes text: Int) {
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Text(stringResource(text), textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-private fun PermissionPrompt(onRequestPermission: () -> Unit) {
+fun PermissionPrompt(onRequestPermission: () -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize().padding(32.dp),
