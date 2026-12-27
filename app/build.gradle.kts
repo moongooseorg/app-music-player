@@ -30,6 +30,7 @@ android {
     }
 
     buildTypes {
+        debug { enableUnitTestCoverage = true }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -44,7 +45,18 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
+            test.maxHeapSize = "1g"
+            // Robolectric loads classes without source locations, which JaCoCo skips by default.
+            test.extensions.configure<JacocoTaskExtension> {
+                isIncludeNoLocationClasses = true
+                excludes = listOf("jdk.internal.*")
+            }
+        }
+    }
     // This check ships with lifecycle and crashes the lint version in AGP 8.7. LiveData is not used.
     lint { disable += "NullSafeMutableLiveData" }
 }
@@ -60,4 +72,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

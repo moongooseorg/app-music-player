@@ -1,7 +1,6 @@
 package app.musicplayer
 
 import androidx.annotation.OptIn
-import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
@@ -22,7 +21,7 @@ class QueuePlayer(private val exoPlayer: ExoPlayer) : ForwardingPlayer(exoPlayer
         startPositionMs: Long,
     ) {
         super.setMediaItems(mediaItems, startIndex, startPositionMs)
-        if (startIndex != C.INDEX_UNSET) reshuffle()
+        reshuffle()
     }
 
     override fun setShuffleModeEnabled(shuffleModeEnabled: Boolean) {

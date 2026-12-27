@@ -2,18 +2,21 @@ package app.musicplayer
 
 import java.util.regex.PatternSyntaxException
 
+private val whitespace = Regex("\\s+")
+
 /**
- * Case-insensitive regex search over title, artist and file name. A query that is not a valid
- * regex, such as a half-typed "(live", is matched as plain text instead.
+ * Case-insensitive regex search over title, artist and file name. A space matches any text, so
+ * "some belong" finds "Somewhere I Belong". A query that is not a valid regex, such as a
+ * half-typed "(live", has its words matched as plain text instead.
  */
 fun searchSongs(songs: List<Song>, query: String): List<Song> {
-    val trimmed = query.trim()
-    if (trimmed.isEmpty()) return songs
+    val words = query.trim().split(whitespace)
+    if (words == listOf("")) return songs
 
     val regex = try {
-        Regex(trimmed, RegexOption.IGNORE_CASE)
+        Regex(words.joinToString(".*"), RegexOption.IGNORE_CASE)
     } catch (_: PatternSyntaxException) {
-        Regex(Regex.escape(trimmed), RegexOption.IGNORE_CASE)
+        Regex(words.joinToString(".*") { Regex.escape(it) }, RegexOption.IGNORE_CASE)
     }
     return songs.filter { song ->
         regex.containsMatchIn(song.title) ||

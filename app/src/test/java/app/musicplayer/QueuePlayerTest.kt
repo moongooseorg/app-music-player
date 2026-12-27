@@ -1,5 +1,6 @@
 package app.musicplayer
 
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -55,6 +56,21 @@ class QueuePlayerTest {
         val order = playThrough()
         assertEquals(20, order.first())
         assertEquals(SIZE, order.size)
+    }
+
+    @Test
+    fun enablingShuffleAgainKeepsTheCurrentOrder() {
+        val order = playThrough()
+        player.seekToDefaultPosition(START)
+        player.shuffleModeEnabled = true
+        assertEquals(order, playThrough())
+    }
+
+    @Test
+    fun replacingTheQueueWithoutAStartSongStillPlaysEverySong() {
+        val items = (0 until SIZE).map { MediaItem.fromUri("content://songs/$it") }
+        player.setMediaItems(items, C.INDEX_UNSET, C.TIME_UNSET)
+        assertEquals((0 until SIZE).toList(), playThrough().sorted())
     }
 
     @Test

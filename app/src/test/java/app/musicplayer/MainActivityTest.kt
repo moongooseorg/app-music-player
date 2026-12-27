@@ -1,0 +1,204 @@
+package app.musicplayer
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.provider.Settings
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w400dp-h800dp")
+class MainActivityTest {
+
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
+    private lateinit var phone: FakePhone
+    private lateinit var scenario: ActivityScenario<MainActivity>
+
+    @Before
+    fun setUp() {
+        phone = FakePhone()
+    }
+
+    @After
+    fun tearDown() {
+        scenario.close()
+        phone.service.destroy()
+        idleMain()
+    }
+
+    private fun launch() {
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+    }
+
+    private fun launchWithSongs() {
+        phone.grantAudioPermission()
+        phone.mediaStore.add(1, "Breathe", "Pink Floyd")
+        phone.mediaStore.add(2, "Hidden Track")
+        phone.mediaStore.add(3, "The Chain", "Fleetwood Mac")
+        launch()
+        waitForText("The Chain")
+        waitUntil("the service is connected") { phone.service.get().sessions.isNotEmpty() }
+    }
+
+    private fun count(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().size
+
+    private fun waitForText(text: String) = waitUntil("\"$text\" is shown") { count(text) > 0 }
+
+    private fun waitForButton(label: String) = waitUntil("the $label button is shown") {
+        compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun press(label: String) = compose.onNodeWithContentDescription(label).performClick()
+
+    private fun answerPermissionRequest(result: Int) = scenario.onActivity { activity ->
+        // The system prompt is itself an activity, so it is set aside before checking for others.
+        shadowOf(activity).clearNextStartedActivities()
+        val request = shadowOf(activity).lastRequestedPermission
+        activity.onRequestPermissionsResult(
+            request.requestCode,
+            request.requestedPermissions,
+            intArrayOf(result),
+        )
+    }
+
+    private fun startedSettings(): String? {
+        var action: String? = null
+        scenario.onActivity { action = shadowOf(it).nextStartedActivity?.action }
+        return action
+    }
+
+    @Test
+    fun askingForAccessShowsTheLibraryOnceGranted() {
+        phone.mediaStore.add(1, "Breathe")
+        launch()
+        compose.onNodeWithText("Grant access").performClick()
+        scenario.onActivity {
+            assertEquals(
+                listOf(Manifest.permission.READ_MEDIA_AUDIO),
+                shadowOf(it).lastRequestedPermission.requestedPermissions.toList(),
+            )
+        }
+        phone.grantAudioPermission()
+        answerPermissionRequest(PackageManager.PERMISSION_GRANTED)
+        waitForText("Breathe")
+    }
+
+    @Test
+    fun refusingOnceKeepsThePromptOnScreen() {
+        launch()
+        shadowOf(phone.app.packageManager)
+            .setShouldShowRequestPermissionRationale(Manifest.permission.READ_MEDIA_AUDIO, true)
+        compose.onNodeWithText("Grant access").performClick()
+        answerPermissionRequest(PackageManager.PERMISSION_DENIED)
+        compose.onNodeWithText("Grant access").assertIsDisplayed()
+        assertNull(startedSettings())
+    }
+
+    @Test
+    fun refusingForGoodOpensAppSettings() {
+        launch()
+        compose.onNodeWithText("Grant access").performClick()
+        answerPermissionRequest(PackageManager.PERMISSION_DENIED)
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, startedSettings())
+    }
+
+    @Test
+    fun emptyPhoneSaysSo() {
+        phone.grantAudioPermission()
+        launch()
+        waitForText("No songs were found on this phone.")
+        compose.onNodeWithText("Nothing playing").assertIsDisplayed()
+    }
+
+    @Test
+    fun songsCopiedWhileAwayAppearOnReturn() {
+        launchWithSongs()
+        scenario.moveToState(Lifecycle.State.CREATED)
+        phone.mediaStore.add(4, "New Song")
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        waitForText("New Song")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun listShowsArtistsInDarkMode() {
+        launchWithSongs()
+        compose.onNodeWithText("Pink Floyd").assertIsDisplayed()
+        compose.onNodeWithText("Unknown artist").assertIsDisplayed()
+    }
+
+    @Test
+    fun searchNarrowsTheListAndCanBeCleared() {
+        launchWithSongs()
+        val field = compose.onNode(hasSetTextAction())
+        field.performTextInput("floyd|fleet")
+        waitUntil("the list narrows") { count("Hidden Track") == 0 }
+        assertEquals(1, count("Breathe"))
+        assertEquals(1, count("The Chain"))
+
+        field.performImeAction()
+        press("Clear search")
+        waitForText("Hidden Track")
+    }
+
+    @Test
+    fun searchWithoutMatchesSaysSo() {
+        launchWithSongs()
+        compose.onNode(hasSetTextAction()).performTextInput("zzz")
+        waitForText("No songs match your search.")
+    }
+
+    @Test
+    fun controlsDriveThePlayer() {
+        launchWithSongs()
+        compose.onNodeWithContentDescription("Shuffle").assertIsOn()
+        press("Shuffle")
+        waitUntil("shuffle is off") { !phone.player.shuffleModeEnabled }
+        compose.onNodeWithContentDescription("Shuffle").assertIsOff()
+
+        compose.onNodeWithText("Breathe").performClick()
+        waitForButton("Pause")
+        waitUntil("the song is playing") { phone.player.isPlaying }
+        // Once in the list and once in the controls.
+        assertEquals(2, count("Breathe"))
+
+        press("Next song")
+        waitUntil("the second song is current") { phone.player.currentMediaItemIndex == 1 }
+
+        press("Previous song")
+        waitUntil("the first song is current") { phone.player.currentMediaItemIndex == 0 }
+
+        phone.player.seekTo(30_000)
+        press("Restart song")
+        waitUntil("the song restarts") { phone.player.currentPosition < 1_000 }
+        assertEquals(0, phone.player.currentMediaItemIndex)
+
+        press("Pause")
+        waitForButton("Play")
+        waitUntil("playback pauses") { !phone.player.playWhenReady }
+    }
+}
