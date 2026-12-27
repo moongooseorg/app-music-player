@@ -2,6 +2,7 @@ package app.musicplayer
 
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import androidx.media3.common.Player
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -75,6 +76,7 @@ class PlayerViewModelTest {
         viewModel.restart()
         viewModel.seekTo(5_000)
         viewModel.toggleShuffle()
+        viewModel.toggleRepeatOne()
         assertEquals(PlayerState(), state)
         assertEquals(Progress(), viewModel.progress.value)
     }
@@ -291,5 +293,49 @@ class PlayerViewModelTest {
         viewModel.loadSongs()
         waitUntil("the new song appears") { viewModel.openFolder.value?.songs?.size == 3 }
         assertEquals(linkinPark, viewModel.openFolder.value?.path)
+    }
+
+    private fun repeatOne() {
+        viewModel.toggleRepeatOne()
+        waitUntil("repeat is on") {
+            state.repeatOne && phone.player.repeatMode == Player.REPEAT_MODE_ONE
+        }
+    }
+
+    @Test
+    fun repeatOnePlaysTheSameSongAgainWhenItEnds() {
+        loadLibrary()
+        playInOrder(1)
+        repeatOne()
+        phone.player.seekTo(59_500)
+        waitUntil("the seek lands") { phone.player.currentPosition >= 59_500 }
+        waitUntil("the song starts over") { phone.player.currentPosition in 1..5_000 }
+        assertEquals(1, phone.player.currentMediaItemIndex)
+        assertTrue(phone.player.isPlaying)
+    }
+
+    @Test
+    fun turningRepeatOffLetsTheNextSongPlay() {
+        loadLibrary()
+        playInOrder(1)
+        repeatOne()
+        viewModel.toggleRepeatOne()
+        waitUntil("repeat is off") {
+            !state.repeatOne && phone.player.repeatMode == Player.REPEAT_MODE_OFF
+        }
+        phone.player.seekTo(59_500)
+        waitUntil("the next song plays") { phone.player.currentMediaItemIndex == 2 }
+    }
+
+    @Test
+    fun nextAndPreviousStillChangeSongsWhileRepeating() {
+        loadLibrary()
+        playInOrder(1)
+        repeatOne()
+        viewModel.next()
+        waitUntil("the next song is current") { phone.player.currentMediaItemIndex == 2 }
+        viewModel.previous()
+        waitUntil("the previous song is current") { phone.player.currentMediaItemIndex == 1 }
+        assertTrue(state.repeatOne)
     }
 }

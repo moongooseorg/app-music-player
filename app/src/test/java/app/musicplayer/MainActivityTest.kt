@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -17,7 +18,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.media3.common.Player
 import androidx.test.core.app.ActivityScenario
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -286,5 +289,19 @@ class MainActivityTest {
         }
         goBack()
         waitForText("Halo Theme")
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun repeatButtonTogglesAndFitsOnASmallScreen() {
+        launchWithSongs()
+        val button = compose.onNodeWithContentDescription("Repeat song")
+        button.assertIsDisplayed().assertIsOff().assertWidthIsAtLeast(40.dp)
+        button.performClick()
+        waitUntil("repeat is on") { phone.player.repeatMode == Player.REPEAT_MODE_ONE }
+        button.assertIsOn()
+        button.performClick()
+        waitUntil("repeat is off") { phone.player.repeatMode == Player.REPEAT_MODE_OFF }
+        button.assertIsOff()
     }
 }

@@ -35,6 +35,7 @@ data class PlayerState(
     val artist: String? = null,
     val showPause: Boolean = false,
     val shuffle: Boolean = true,
+    val repeatOne: Boolean = false,
 )
 
 /** [durationMs] is 0 while it is unknown. */
@@ -179,6 +180,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         controller?.run { shuffleModeEnabled = !shuffleModeEnabled }
     }
 
+    /** Next and previous still change songs while this is on. */
+    fun toggleRepeatOne() {
+        controller?.run {
+            repeatMode = if (repeatMode == Player.REPEAT_MODE_ONE) {
+                Player.REPEAT_MODE_OFF
+            } else {
+                Player.REPEAT_MODE_ONE
+            }
+        }
+    }
+
     private fun publish(player: Player) {
         _player.value = PlayerState(
             songId = player.currentMediaItem?.mediaId?.toLongOrNull(),
@@ -186,6 +198,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             artist = player.mediaMetadata.artist?.toString(),
             showPause = !Util.shouldShowPlayButton(player),
             shuffle = player.shuffleModeEnabled,
+            repeatOne = player.repeatMode == Player.REPEAT_MODE_ONE,
         )
         refreshProgress()
     }

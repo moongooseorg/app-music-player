@@ -167,24 +167,26 @@ private fun PlayerControls(player: PlayerState, viewModel: PlayerViewModel) {
             Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 8.dp, vertical = 12.dp),
         ) {
-            Text(
-                player.title ?: stringResource(R.string.nothing_playing),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                player.artist.orEmpty(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val progress by viewModel.progress.collectAsStateWithLifecycle()
-            // Keyed by song, so a drag in progress is dropped when the song changes.
-            key(player.songId) { SeekBar(progress, viewModel::seekTo) }
+            Column(Modifier.padding(horizontal = 8.dp)) {
+                Text(
+                    player.title ?: stringResource(R.string.nothing_playing),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    player.artist.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val progress by viewModel.progress.collectAsStateWithLifecycle()
+                // Keyed by song, so a drag in progress is dropped when the song changes.
+                key(player.songId) { SeekBar(progress, viewModel::seekTo) }
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -206,6 +208,15 @@ private fun PlayerControls(player: PlayerState, viewModel: PlayerViewModel) {
                 }
                 ControlButton(R.drawable.ic_next, R.string.next, viewModel::next)
                 ControlButton(R.drawable.ic_restart, R.string.restart, viewModel::restart)
+                IconToggleButton(
+                    checked = player.repeatOne,
+                    onCheckedChange = { viewModel.toggleRepeatOne() },
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_repeat_one),
+                        stringResource(R.string.repeat_one),
+                    )
+                }
             }
         }
     }
