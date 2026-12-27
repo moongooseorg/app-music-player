@@ -198,6 +198,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     /** Plays everything in the folder and its subfolders, and nothing else. */
     fun playFolder(path: FolderPath) = playAll(songsUnder(_songs.value.orEmpty(), path))
 
+    /** Plays everything in the open folder or playlist. */
+    fun playOpen() = playAll(openSongs())
+
     fun playPlaylist(id: String) {
         playlistWithId(id)?.let { playAll(songsIn(_songs.value.orEmpty(), it)) }
     }
@@ -231,7 +234,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (controller.mediaItemCount > 0) {
             Util.handlePlayPauseButtonAction(controller)
         } else {
-            playAll(openSongs())
+            playOpen()
         }
     }
 

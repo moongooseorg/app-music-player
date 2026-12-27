@@ -105,6 +105,14 @@ fun PlayerScreen(viewModel: PlayerViewModel, onManagePlaylists: () -> Unit) {
                     FolderBrowser(
                         contents = it,
                         onOpenFolder = viewModel::openFolder,
+                        barAction = {
+                            PathBarButton(
+                                R.drawable.ic_play,
+                                stringResource(R.string.play_count, it.songCount),
+                                enabled = it.songCount > 0,
+                                onClick = viewModel::playOpen,
+                            )
+                        },
                         folderAction = { path ->
                             PlayButton(folderName(path)) { viewModel.playFolder(path) }
                         },

@@ -1,5 +1,7 @@
 package app.musicplayer
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
@@ -7,9 +9,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -24,17 +28,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
  * Lists what is in a folder or playlist. Used both for playing music and for adding it to a
- * playlist, which differ in the actions beside each row.
+ * playlist, which differ in the actions beside each row and, for everything listed, in the path bar.
  */
 @Composable
 fun FolderBrowser(
     contents: FolderContents,
     onOpenFolder: (FolderPath) -> Unit,
+    barAction: @Composable () -> Unit,
     folderAction: @Composable (FolderPath) -> Unit,
     onOpenPlaylist: (String) -> Unit = {},
     playlistAction: @Composable (id: String, name: String) -> Unit = { _, _ -> },
@@ -44,13 +50,7 @@ fun FolderBrowser(
     // Remembers how far each folder was scrolled, for when it is returned to.
     val scrollPositions = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()) {
-        PathBar(contents, onOpenFolder) {
-            if (playlist == null) {
-                folderAction(contents.path)
-            } else {
-                playlistAction(playlist.id, playlist.name)
-            }
-        }
+        PathBar(contents, onOpenFolder, barAction)
         if (playlist != null && contents.songs.isEmpty()) {
             Message(R.string.playlist_empty)
             return@Column
@@ -84,7 +84,10 @@ private fun PathBar(
     }
 
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp),
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -93,7 +96,7 @@ private fun PathBar(
         ) {
             for (depth in 0..path.size) {
                 if (depth > 0) PathSeparator()
-                TextButton(onClick = { onOpenFolder(path.take(depth)) }) {
+                TextButton({ onOpenFolder(path.take(depth)) }, colors = pathBarColors()) {
                     Text(folderName(path.take(depth)))
                 }
             }
@@ -102,7 +105,7 @@ private fun PathBar(
                 Text(
                     it.name,
                     Modifier.padding(horizontal = 12.dp),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
@@ -111,8 +114,28 @@ private fun PathBar(
     }
 }
 
+/** Acts on everything in the open folder or playlist, so [text] includes how many songs that is. */
 @Composable
-private fun PathSeparator() = Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun PathBarButton(
+    @DrawableRes icon: Int,
+    text: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    TextButton(onClick, enabled = enabled, colors = pathBarColors()) {
+        Icon(painterResource(icon), contentDescription = null, Modifier.size(20.dp))
+        Text(text, Modifier.padding(start = 6.dp), fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun PathSeparator() = Text("›", color = MaterialTheme.colorScheme.onSecondaryContainer)
+
+/** Readable on the tint of the path bar, unlike the usual colours of a text button. */
+@Composable
+private fun pathBarColors() = MaterialTheme.colorScheme.onSecondaryContainer.let {
+    ButtonDefaults.textButtonColors(contentColor = it, disabledContentColor = it.copy(alpha = 0.5f))
+}
 
 @Composable
 private fun FolderRow(

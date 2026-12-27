@@ -8,7 +8,6 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -66,10 +65,6 @@ class PlaylistScreensTest {
     private fun button(label: String) = compose.onNodeWithContentDescription(label)
     private fun press(label: String) = button(label).performClick()
     private fun goBack() = scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-
-    private fun seeButton(label: String) = waitUntil("the $label button is shown") {
-        compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty()
-    }
 
     private fun top(text: String) = compose.onNodeWithText(text).getUnclippedBoundsInRoot().top
 
@@ -151,6 +146,9 @@ class PlaylistScreensTest {
         tap("Mix")
         see("Numb")
         assertEquals(0, count("The Chain"))
+        phone.player.clearMediaItems()
+        tap("Play 3")
+        waitUntil("the open playlist plays") { queuedIds() == setOf(1L, 2L, 3L) }
         goBack()
         see("Game")
     }
@@ -181,10 +179,16 @@ class PlaylistScreensTest {
         press("Include Game")
         button("Include Game").assertIsOff()
         // Linking everything greys out the folders below.
-        press("Include Music")
-        button("Include Music").assertIsOn().assertIsEnabled()
+        tap("Add 4")
+        compose.onNodeWithText("Added 4").assertIsEnabled()
         button("Include Game").assertIsOn().assertIsNotEnabled()
-        press("Include Music")
+        tap("Normal")
+        see("The Chain")
+        compose.onNodeWithText("Added 3").assertIsNotEnabled()
+        goBack()
+        see("Game")
+        tap("Added 4")
+        compose.onNodeWithText("Add 4").assertIsEnabled()
         tap("Normal")
         see("The Chain")
         tap("The Chain")
@@ -296,9 +300,6 @@ class PlaylistScreensTest {
         see("Mix")
         tap("Mix")
         see("This playlist has no songs.")
-        seeButton("Play Mix")
-        press("Play Mix")
-        idleMain()
-        assertEquals(0, phone.player.mediaItemCount)
+        compose.onNodeWithText("Play 0").assertIsNotEnabled()
     }
 }

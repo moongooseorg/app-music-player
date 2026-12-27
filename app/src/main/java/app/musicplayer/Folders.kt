@@ -18,7 +18,10 @@ data class FolderContents(
     val songs: List<Song>,
     val playlists: List<PlaylistSummary> = emptyList(),
     val playlist: Playlist? = null,
-)
+) {
+    /** Includes the songs in subfolders. */
+    val songCount: Int get() = songs.size + folders.sumOf(Folder::songCount)
+}
 
 private val musicFolder: FolderPath = listOf("Music")
 

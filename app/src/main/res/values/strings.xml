@@ -42,6 +42,9 @@
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>
+    <string name="play_count">Play %1$d</string>
+    <string name="add_count">Add %1$d</string>
+    <string name="added_count">Added %1$d</string>
     <plurals name="song_count">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>

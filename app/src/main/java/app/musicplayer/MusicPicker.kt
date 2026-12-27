@@ -96,12 +96,33 @@ fun MusicPicker(
                 else -> FolderBrowser(
                     contents = contents,
                     onOpenFolder = { openPath = it },
+                    barAction = { AddFolderButton(contents, playlist, onChange) },
                     folderAction = { FolderCheckbox(it, playlist, onChange) },
                     songRow = songRow,
                 )
             }
         }
     }
+}
+
+/** Turns into "Added" once the open folder is linked. Tapping it then removes the folder again. */
+@Composable
+private fun AddFolderButton(
+    contents: FolderContents,
+    playlist: Playlist,
+    onChange: ((Playlist) -> Playlist) -> Unit,
+) {
+    val path = contents.path
+    val added = playlist.includesFolder(path)
+    PathBarButton(
+        icon = if (added) R.drawable.ic_check else R.drawable.ic_add,
+        text = stringResource(
+            if (added) R.string.added_count else R.string.add_count,
+            contents.songCount,
+        ),
+        enabled = !added || path in playlist.folders,
+        onClick = { onChange { if (added) it.withoutFolder(path) else it.withFolder(path) } },
+    )
 }
 
 /** Greyed out when a folder further up is linked, since that already includes this one. */

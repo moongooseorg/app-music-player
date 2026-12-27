@@ -273,7 +273,7 @@ class MainActivityTest {
 
         compose.onNodeWithText("Game").performClick()
         waitForText("Halo Theme")
-        press("Play Game")
+        compose.onNodeWithText("Play 1").performClick()
         waitUntil("the open folder is playing") { phone.player.currentMediaItem?.mediaId == "1" }
         assertEquals(1, phone.player.mediaItemCount)
     }
