@@ -6,6 +6,15 @@ plugins {
 
 val keystoreFile: String? = System.getenv("KEYSTORE_FILE")
 
+// Robolectric would otherwise download this 200 MB file while the tests run, without retries or
+// caching, and every test fails if that download does.
+val robolectricAndroid: Configuration by configurations.creating { isTransitive = false }
+val robolectricAndroidDir = layout.buildDirectory.dir("robolectric-android")
+val fetchRobolectricAndroid by tasks.registering(Sync::class) {
+    from(robolectricAndroid)
+    into(robolectricAndroidDir)
+}
+
 android {
     namespace = "app.musicplayer"
     compileSdk = 35
@@ -50,6 +59,9 @@ android {
         unitTests.all { test ->
             test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
             test.maxHeapSize = "1g"
+            test.dependsOn(fetchRobolectricAndroid)
+            test.systemProperty("robolectric.offline", "true")
+            test.systemProperty("robolectric.dependency.dir", robolectricAndroidDir.get().asFile.path)
             // Robolectric loads classes without source locations, which JaCoCo skips by default.
             test.extensions.configure<JacocoTaskExtension> {
                 isIncludeNoLocationClasses = true
@@ -72,6 +84,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    robolectricAndroid(libs.robolectric.android)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
