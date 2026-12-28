@@ -1,6 +1,7 @@
 package app.musicplayer
 
 import android.Manifest
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
@@ -95,6 +96,15 @@ class MainActivityTest {
         var action: String? = null
         scenario.onActivity { action = shadowOf(it).nextStartedActivity?.action }
         return action
+    }
+
+    @Test
+    fun tiltingThePhoneKeepsTheAppUpright() {
+        launch()
+        scenario.onActivity {
+            val info = it.packageManager.getActivityInfo(it.componentName, 0)
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, info.screenOrientation)
+        }
     }
 
     @Test
