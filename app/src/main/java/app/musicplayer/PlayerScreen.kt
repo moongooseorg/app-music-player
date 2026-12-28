@@ -47,7 +47,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
-fun PlayerScreen(viewModel: PlayerViewModel, onManagePlaylists: () -> Unit) {
+fun PlayerScreen(
+    viewModel: PlayerViewModel,
+    onManagePlaylists: () -> Unit,
+    onOpenEffects: () -> Unit,
+) {
     val songs by viewModel.songs.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -91,7 +95,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onManagePlaylists: () -> Unit) {
                 SearchField(query, viewModel::search, Modifier.weight(1f).padding(start = 4.dp))
             }
         },
-        bottomBar = { PlayerControls(player, viewModel) },
+        bottomBar = { PlayerControls(player, viewModel, onOpenEffects) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
@@ -197,7 +201,11 @@ fun SongRow(
 }
 
 @Composable
-private fun PlayerControls(player: PlayerState, viewModel: PlayerViewModel) {
+private fun PlayerControls(
+    player: PlayerState,
+    viewModel: PlayerViewModel,
+    onOpenEffects: () -> Unit,
+) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(
             Modifier
@@ -205,20 +213,25 @@ private fun PlayerControls(player: PlayerState, viewModel: PlayerViewModel) {
                 .navigationBarsPadding()
                 .padding(horizontal = 8.dp, vertical = 12.dp),
         ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                    Text(
+                        player.title ?: stringResource(R.string.nothing_playing),
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        player.artist.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ControlButton(R.drawable.ic_equalizer, R.string.effects, onOpenEffects)
+            }
             Column(Modifier.padding(horizontal = 8.dp)) {
-                Text(
-                    player.title ?: stringResource(R.string.nothing_playing),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    player.artist.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
                 val progress by viewModel.progress.collectAsStateWithLifecycle()
                 // Keyed by song, so a drag in progress is dropped when the song changes.
                 key(player.songId) { SeekBar(progress, viewModel::seekTo) }

@@ -13,6 +13,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import app.musicplayer.effects.EffectSettings
+import app.musicplayer.effects.EffectStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -51,6 +53,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val repository = SongRepository(application)
     private val playlistStore = PlaylistStore(application)
+    private val effectStore = EffectStore.get(application)
+
+    val effects: StateFlow<EffectSettings> = effectStore.settings
 
     /** Null until the library has been read. */
     private val _songs = MutableStateFlow<List<Song>?>(null)
@@ -267,6 +272,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
     }
+
+    /** Heard right away, as the playback service follows the same settings. */
+    fun changeEffects(change: (EffectSettings) -> EffectSettings) = effectStore.change(change)
 
     private fun publish(player: Player) {
         _player.value = PlayerState(

@@ -2,6 +2,7 @@ package app.musicplayer
 
 import android.app.PendingIntent
 import android.content.ContentUris
+import android.content.Context
 import android.content.Intent
 import android.provider.MediaStore
 import androidx.annotation.OptIn
@@ -11,24 +12,42 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import app.musicplayer.effects.EffectStore
+import app.musicplayer.effects.EffectsAudioProcessor
+import app.musicplayer.effects.SpeedAndPitch
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /** Owns playback. The media session is what receives the car's Bluetooth button presses. */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
+    private val scope = MainScope()
 
     override fun onCreate() {
         super.onCreate()
         val player = QueuePlayer(createExoPlayer(this))
         player.addListener(SkipUnplayableSongs(player))
+        scope.launch {
+            EffectStore.get(this@PlaybackService).settings
+                .map(SpeedAndPitch::playbackParameters)
+                .distinctUntilChanged()
+                .collect { player.playbackParameters = it }
+        }
 
         val openApp = PendingIntent.getActivity(
             this,
@@ -45,6 +64,7 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 
     override fun onDestroy() {
+        scope.cancel()
         session?.run {
             player.release()
             release()
@@ -83,8 +103,8 @@ class PlaybackService : MediaSessionService() {
 }
 
 @OptIn(UnstableApi::class)
-fun createExoPlayer(context: android.content.Context): ExoPlayer =
-    ExoPlayer.Builder(context)
+fun createExoPlayer(context: Context): ExoPlayer =
+    ExoPlayer.Builder(context, EffectsRenderersFactory(context))
         // Makes formats without a seek table, such as raw AAC, seekable too.
         .setMediaSourceFactory(
             DefaultMediaSourceFactory(
@@ -105,3 +125,20 @@ fun createExoPlayer(context: android.content.Context): ExoPlayer =
         .setMaxSeekToPreviousPositionMs(3_000)
         .build()
         .apply { shuffleModeEnabled = true }
+
+/** Puts the effects between the decoder and the speaker. */
+@OptIn(UnstableApi::class)
+private class EffectsRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
+    override fun buildAudioSink(
+        context: Context,
+        enableFloatOutput: Boolean,
+        enableAudioTrackPlaybackParams: Boolean,
+    ): AudioSink {
+        val effects = EffectStore.get(context)
+        return DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .setAudioProcessors(arrayOf(EffectsAudioProcessor { effects.settings.value }))
+            .build()
+    }
+}

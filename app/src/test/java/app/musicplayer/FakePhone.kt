@@ -17,6 +17,8 @@ import android.provider.MediaStore
 import android.provider.MediaStore.Audio.Media
 import androidx.media3.common.Player
 import androidx.media3.session.MediaSessionService
+import app.musicplayer.effects.EffectSettings
+import app.musicplayer.effects.EffectStore
 import kotlinx.coroutines.runBlocking
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
@@ -115,6 +117,9 @@ class FakePhone {
     val app: Application = RuntimeEnvironment.getApplication()
     val mediaStore: FakeMediaStore =
         Robolectric.buildContentProvider(FakeMediaStore::class.java).create(MediaStore.AUTHORITY).get()
+
+    /** Outlives each test, as it lasts for as long as the process does. */
+    val effects: EffectStore = EffectStore.get(app).apply { change { EffectSettings() } }
     val service: ServiceController<PlaybackService> =
         Robolectric.buildService(PlaybackService::class.java).create()
 

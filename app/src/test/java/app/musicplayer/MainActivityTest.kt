@@ -5,8 +5,11 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
@@ -17,12 +20,16 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.Player
 import androidx.test.core.app.ActivityScenario
+import app.musicplayer.effects.Reverb
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -228,6 +235,62 @@ class MainActivityTest {
 
         compose.onNodeWithContentDescription("Song position").performTouchInput { click(center) }
         waitUntil("the song moves") { phone.player.currentPosition in 29_000..35_000 }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun effectsButtonSitsAboveTheRepeatButton() {
+        launchWithSongs()
+        val effects = compose.onNodeWithContentDescription("Equalizer and effects")
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val repeat = compose.onNodeWithContentDescription("Repeat song").fetchSemanticsNode().boundsInRoot
+        assertEquals(repeat.center.x, effects.center.x, 1f)
+        assertTrue(effects.bottom <= repeat.top)
+    }
+
+    private fun slide(label: String, value: Float) =
+        compose.onNodeWithContentDescription(label).performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(value) }
+
+    @Test
+    fun effectsAreOffUntilSwitchedOnAndReachThePlayer() {
+        launchWithSongs()
+        press("Equalizer and effects")
+        waitForText("Changing the EQ can use more battery.")
+        compose.onNodeWithText("Bass boost").assertIsNotEnabled()
+
+        compose.onNodeWithText("Use equalizer and effects").performClick()
+        compose.onNodeWithText("Bass boost").performClick()
+        waitForText("+8 dB")
+        assertEquals(0, count("Custom"))
+        slide("Equalizer, 1 kHz, mids", 3.2f)
+        waitForText("+3 dB")
+        assertEquals(1, count("Custom"))
+
+        slide("Speed and pitch, Speed", 0.8f)
+        waitUntil("the song slows down") { phone.player.playbackParameters.speed == 0.8f }
+
+        compose.onNodeWithText("Reset").performClick()
+        waitUntil("the speed is normal") { phone.player.playbackParameters.speed == 1f }
+        assertEquals(0, count("+8 dB"))
+        assertTrue(phone.effects.settings.value.enabled)
+
+        goBack()
+        waitForText("Breathe")
+    }
+
+    @Test
+    fun reverbRoomCanBeChosen() {
+        launchWithSongs()
+        press("Equalizer and effects")
+        compose.onNodeWithText("Use equalizer and effects").performClick()
+        compose.onNodeWithText("Hall").performScrollTo().assertIsSelected()
+
+        compose.onNodeWithText("Cathedral").performScrollTo().performClick()
+        compose.onNodeWithText("Cathedral").assertIsSelected()
+        compose.onNodeWithText("Hall").assertIsNotSelected()
+        val room = Reverb.controls.single { it.id == "reverb_room" }
+        assertEquals(2f, phone.effects.settings.value[room])
     }
 
     private fun launchWithFolders() {
