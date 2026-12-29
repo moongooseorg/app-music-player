@@ -21,7 +21,7 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import app.musicplayer.effects.EffectStore
-import app.musicplayer.effects.EffectsAudioProcessor
+import app.musicplayer.effects.EffectsProcessorChain
 import app.musicplayer.effects.SpeedAndPitch
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -138,7 +138,7 @@ private class EffectsRenderersFactory(context: Context) : DefaultRenderersFactor
         return DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-            .setAudioProcessors(arrayOf(EffectsAudioProcessor { effects.settings.value }))
+            .setAudioProcessorChain(EffectsProcessorChain { effects.settings.value })
             .build()
     }
 }

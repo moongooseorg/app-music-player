@@ -88,7 +88,7 @@
     <string name="value_milliseconds">%1$d ms</string>
     <string name="value_per_second">%1$.1f per second</string>
     <string name="value_times">%1$.2f×</string>
-    <string name="value_semitones">%1$+d semitones</string>
+    <string name="value_semitones">%1$+.1f semitones</string>
     <string name="value_muffled">Muffled %1$d%%</string>
     <string name="value_thinned">Thinned %1$d%%</string>
     <string name="value_mono">Mono</string>
