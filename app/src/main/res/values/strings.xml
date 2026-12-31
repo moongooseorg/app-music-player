@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Moongoose Player</string>
+    <string name="app_name">MG Player</string>
     <string name="search_hint">Search song, artist or file name</string>
     <string name="clear_search">Clear search</string>
     <string name="unknown_artist">Unknown artist</string>

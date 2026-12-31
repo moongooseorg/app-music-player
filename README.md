@@ -1,1 +1,1 @@
-# Moongoose Player
+# MG Player
