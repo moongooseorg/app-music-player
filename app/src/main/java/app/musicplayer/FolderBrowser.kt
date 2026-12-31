@@ -3,6 +3,7 @@ package app.musicplayer
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -35,6 +38,7 @@ import androidx.compose.ui.unit.dp
 /**
  * Lists what is in a folder or playlist. Used both for playing music and for adding it to a
  * playlist, which differ in the actions beside each row and, for everything listed, in the path bar.
+ * Once the folder with the song [songToReveal] is open, that song is scrolled to the middle.
  */
 @Composable
 fun FolderBrowser(
@@ -44,6 +48,8 @@ fun FolderBrowser(
     folderAction: @Composable (FolderPath) -> Unit,
     onOpenPlaylist: (String) -> Unit = {},
     playlistAction: @Composable (id: String, name: String) -> Unit = { _, _ -> },
+    songToReveal: Long? = null,
+    onSongRevealed: () -> Unit = {},
     songRow: @Composable (Song) -> Unit,
 ) {
     val playlist = contents.playlist
@@ -57,7 +63,16 @@ fun FolderBrowser(
         }
         val place = playlist?.let { "playlist:${it.id}" } ?: contents.path.joinToString("/")
         scrollPositions.SaveableStateProvider(place) {
-            LazyColumn(Modifier.fillMaxSize()) {
+            val list = rememberLazyListState()
+            LaunchedEffect(songToReveal, contents) {
+                // A playlist may still be on screen while the song's folder is being opened.
+                if (songToReveal == null || playlist != null) return@LaunchedEffect
+                val index = contents.songs.indexOfFirst { it.id == songToReveal }
+                if (index < 0) return@LaunchedEffect
+                list.scrollToCenter(contents.playlists.size + contents.folders.size + index)
+                onSongRevealed()
+            }
+            LazyColumn(Modifier.fillMaxSize(), list) {
                 items(contents.playlists, key = { "playlist:${it.id}" }) {
                     PlaylistRow(it, onOpenPlaylist, playlistAction)
                 }
@@ -68,6 +83,15 @@ fun FolderBrowser(
             }
         }
     }
+}
+
+/** Gets as close to the middle as the ends of the list allow. */
+private suspend fun LazyListState.scrollToCenter(index: Int) {
+    // The row's height is only known once it is on screen.
+    scrollToItem(index)
+    val row = layoutInfo.visibleItemsInfo.find { it.index == index } ?: return
+    val middle = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2f
+    scrollBy(row.offset + row.size / 2f - middle)
 }
 
 /** Shows where the open folder is. Tapping a name goes back to it. */

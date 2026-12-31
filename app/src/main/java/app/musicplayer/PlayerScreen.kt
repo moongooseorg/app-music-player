@@ -58,6 +58,7 @@ fun PlayerScreen(
     val player by viewModel.player.collectAsStateWithLifecycle()
 
     val folder by viewModel.openFolder.collectAsStateWithLifecycle()
+    val songToReveal by viewModel.songToReveal.collectAsStateWithLifecycle()
     val path = folder?.path.orEmpty()
     val inPlaylist = folder?.playlist != null
     val searching = query.isNotBlank()
@@ -95,7 +96,17 @@ fun PlayerScreen(
                 SearchField(query, viewModel::search, Modifier.weight(1f).padding(start = 4.dp))
             }
         },
-        bottomBar = { PlayerControls(player, viewModel, onOpenEffects) },
+        bottomBar = {
+            PlayerControls(
+                player,
+                viewModel,
+                onOpenEffects,
+                onRevealSong = {
+                    focusManager.clearFocus()
+                    viewModel.revealCurrentSong()
+                },
+            )
+        },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
@@ -124,6 +135,8 @@ fun PlayerScreen(
                         playlistAction = { id, name ->
                             PlayButton(name) { viewModel.playPlaylist(id) }
                         },
+                        songToReveal = songToReveal,
+                        onSongRevealed = viewModel::songRevealed,
                         songRow = songRow,
                     )
                 }
@@ -205,6 +218,7 @@ private fun PlayerControls(
     player: PlayerState,
     viewModel: PlayerViewModel,
     onOpenEffects: () -> Unit,
+    onRevealSong: () -> Unit,
 ) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(
@@ -213,7 +227,14 @@ private fun PlayerControls(
                 .navigationBarsPadding()
                 .padding(horizontal = 8.dp, vertical = 12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.clickable(
+                    enabled = player.songId != null,
+                    onClickLabel = stringResource(R.string.show_in_folder),
+                    onClick = onRevealSong,
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                     Text(
                         player.title ?: stringResource(R.string.nothing_playing),

@@ -8,6 +8,7 @@
     <string name="no_songs">No songs were found on this phone.</string>
     <string name="no_matches">No songs match your search.</string>
     <string name="nothing_playing">Nothing playing</string>
+    <string name="show_in_folder">Show in folder</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
     <string name="next">Next song</string>

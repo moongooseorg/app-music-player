@@ -352,6 +352,27 @@ class MainActivityTest {
     }
 
     @Test
+    fun tappingTheCurrentSongCentersItInItsFolder() {
+        repeat(40) {
+            phone.mediaStore.add(10L + it, "Track ${10 + it}", "Artist", folder = "Music/Long/")
+        }
+        launchWithFolders()
+        compose.onNode(hasSetTextAction()).performTextInput("track 30")
+        waitForText("Track 30")
+        // The search field reads "track 30", so only the result matches.
+        compose.onNodeWithText("Track 30").performClick()
+        waitUntil("the song is playing") { phone.player.isPlaying && count("Track 30") == 2 }
+
+        compose.onAllNodesWithText("Track 30")[1].performClick()
+        waitUntil("the song's folder is open") { count("Track 29") == 1 && count("Track 31") == 1 }
+        compose.waitForIdle()
+        val (row, nowPlaying) = compose.onAllNodesWithText("Track 30").fetchSemanticsNodes()
+            .map { it.boundsInRoot }.sortedBy { it.top }
+        val pathBar = compose.onNodeWithText("Play 40").fetchSemanticsNode().boundsInRoot
+        assertEquals((pathBar.bottom + nowPlaying.top) / 2, row.center.y, 20f)
+    }
+
+    @Test
     fun searchCoversEveryFolderAndBackLeavesIt() {
         launchWithFolders()
         compose.onNodeWithText("Game").performClick()

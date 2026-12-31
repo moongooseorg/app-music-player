@@ -382,6 +382,26 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun revealingTheCurrentSongLeavesThePlaylistForItsFolder() {
+        loadFolders()
+        viewModel.revealCurrentSong()
+        assertNull(viewModel.songToReveal.value)
+
+        openPlaylist(createMix())
+        val song = viewModel.openFolder.value!!.songs.first { it.folder != listOf("Music") }
+        viewModel.play(song)
+        waitUntil("the song is current") { state.songId == song.id }
+        viewModel.revealCurrentSong()
+        waitUntil("the song's folder is open") {
+            viewModel.openFolder.value?.run { playlist == null && path == song.folder } == true
+        }
+        assertEquals(song.id, viewModel.songToReveal.value)
+
+        viewModel.openFolder(listOf("Music"))
+        assertNull(viewModel.songToReveal.value)
+    }
+
+    @Test
     fun choosingASongInAPlaylistQueuesThePlaylist() {
         loadFolders()
         openPlaylist(createMix())

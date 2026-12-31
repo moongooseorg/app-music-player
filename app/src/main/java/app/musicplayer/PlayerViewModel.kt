@@ -89,6 +89,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** The song the open folder should scroll to, until it has done so. */
+    private val _songToReveal = MutableStateFlow<Long?>(null)
+    val songToReveal: StateFlow<Long?> = _songToReveal.asStateFlow()
+
     private val _player = MutableStateFlow(PlayerState())
     val player: StateFlow<PlayerState> = _player.asStateFlow()
 
@@ -144,10 +148,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun openFolder(path: FolderPath) {
+        _songToReveal.value = null
         location.value = Location(path)
     }
 
+    /** Leaves any search or playlist for the folder that the current song is in. */
+    fun revealCurrentSong() {
+        val song = _songs.value?.find { it.id == _player.value.songId } ?: return
+        search("")
+        openFolder(song.folder)
+        _songToReveal.value = song.id
+    }
+
+    fun songRevealed() {
+        _songToReveal.value = null
+    }
+
     fun openPlaylist(id: String) {
+        _songToReveal.value = null
         location.update { it?.copy(playlistId = id) }
     }
 
