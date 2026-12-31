@@ -251,8 +251,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         controller?.seekToPrevious()
     }
 
-    fun restart() = seekTo(0)
-
     fun seekTo(positionMs: Long) {
         controller?.seekTo(positionMs)
         refreshProgress()

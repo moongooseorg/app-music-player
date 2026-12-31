@@ -256,7 +256,6 @@ private fun PlayerControls(
                     )
                 }
                 ControlButton(R.drawable.ic_next, R.string.next, viewModel::next)
-                ControlButton(R.drawable.ic_restart, R.string.restart, viewModel::restart)
                 IconToggleButton(
                     checked = player.repeatOne,
                     onCheckedChange = { viewModel.toggleRepeatOne() },

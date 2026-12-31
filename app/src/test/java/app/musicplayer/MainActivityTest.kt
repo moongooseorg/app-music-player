@@ -216,7 +216,7 @@ class MainActivityTest {
         waitUntil("the first song is current") { phone.player.currentMediaItemIndex == 0 }
 
         phone.player.seekTo(30_000)
-        press("Restart song")
+        press("Previous song")
         waitUntil("the song restarts") { phone.player.currentPosition < 1_000 }
         assertEquals(0, phone.player.currentMediaItemIndex)
 

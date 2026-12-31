@@ -73,7 +73,6 @@ class PlayerViewModelTest {
         viewModel.togglePlay()
         viewModel.next()
         viewModel.previous()
-        viewModel.restart()
         viewModel.seekTo(5_000)
         viewModel.toggleShuffle()
         viewModel.toggleRepeatOne()
@@ -169,12 +168,12 @@ class PlayerViewModelTest {
     }
 
     @Test
-    fun restartReturnsToTheStartOfTheSameSong() {
+    fun previousReturnsToTheStartOfTheSameSong() {
         loadLibrary()
         playInOrder(1)
         phone.player.seekTo(30_000)
         waitUntil("the seek lands") { phone.player.currentPosition >= 30_000 }
-        viewModel.restart()
+        viewModel.previous()
         waitUntil("the song restarts") { phone.player.currentPosition < 1_000 }
         assertEquals(1, phone.player.currentMediaItemIndex)
     }
