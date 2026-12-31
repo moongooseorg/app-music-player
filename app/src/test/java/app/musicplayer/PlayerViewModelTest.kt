@@ -137,6 +137,15 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun playButtonWithShuffleStartsWithASongNotHeardRecently() {
+        loadLibrary()
+        phone.history.change { ListeningSessions(listOf(setOf(1, 2), setOf(3, 5))) }
+        viewModel.togglePlay()
+        waitUntil("a song is playing") { phone.player.isPlaying }
+        assertEquals("4", phone.player.currentMediaItem?.mediaId)
+    }
+
+    @Test
     fun playButtonWithAnEmptyLibraryDoesNothing() {
         loadLibrary(count = 0)
         viewModel.togglePlay()

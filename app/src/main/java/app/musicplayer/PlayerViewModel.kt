@@ -54,6 +54,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val repository = SongRepository(application)
     private val playlistStore = PlaylistStore(application)
     private val effectStore = EffectStore.get(application)
+    private val history = ListeningHistory.get(application)
 
     val effects: StateFlow<EffectSettings> = effectStore.settings
 
@@ -231,8 +232,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun playAll(queue: List<Song>) {
         val controller = controller ?: return
         if (queue.isEmpty()) return
-        start(queue, if (controller.shuffleModeEnabled) queue.indices.random() else 0)
+        start(queue, if (controller.shuffleModeEnabled) shuffledStart(queue) else 0)
     }
+
+    /** The playback service shuffles what follows in the same way. */
+    private fun shuffledStart(queue: List<Song>): Int =
+        queue.indices.shuffled().recentlyHeardLast(history.current.sessions) { queue[it].id }.first()
 
     /**
      * Plays the song, followed by the rest of the open folder or playlist. A song found by search

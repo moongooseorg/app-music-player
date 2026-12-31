@@ -118,6 +118,40 @@ class PlaybackServiceTest {
         waitUntil("the first song is current") { phone.player.currentMediaItemIndex == 0 }
     }
 
+    private val heard get() = phone.history.current.sessions
+
+    @Test
+    fun songsCountAsHeardAsSoonAsTheyPlayEvenWithoutShuffle() {
+        startThreeSongs(start = 0)
+        assertEquals(listOf(setOf(1L)), heard)
+
+        press(KeyEvent.KEYCODE_MEDIA_NEXT)
+        waitUntil("the second song counts as heard") { heard == listOf(setOf(1L, 2L)) }
+    }
+
+    @Test
+    fun aSongThatFollowsByItselfCountsAsHeard() {
+        startThreeSongs(start = 0)
+        phone.player.seekTo(59_000)
+        waitUntil("the second song counts as heard") { heard == listOf(setOf(1L, 2L)) }
+    }
+
+    @Test
+    fun songsThatNeverPlayDoNotCountAsHeard() {
+        phone.mediaStore.add(1, "Broken", playable = false)
+        phone.mediaStore.add(2, "Fine")
+        queue("1", "2")
+        waitUntil("the playable song plays") { phone.player.isPlaying }
+        assertEquals(listOf(setOf(2L)), heard)
+    }
+
+    @Test
+    fun aNewQueueContinuesTheSession() {
+        startThreeSongs(start = 0)
+        queue("3", "2")
+        waitUntil("the new song counts as heard") { heard == listOf(setOf(1L, 3L)) }
+    }
+
     @Test
     fun carPauseAndPlayButtonsWork() {
         startThreeSongs(start = 0)

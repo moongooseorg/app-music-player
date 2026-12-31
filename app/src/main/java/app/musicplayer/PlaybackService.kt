@@ -40,8 +40,10 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val player = QueuePlayer(createExoPlayer(this))
+        val history = ListeningHistory.get(this)
+        val player = QueuePlayer(createExoPlayer(this)) { history.current.sessions }
         player.addListener(SkipUnplayableSongs(player))
+        player.addListener(ListeningRecorder(player, history))
         scope.launch {
             EffectStore.get(this@PlaybackService).settings
                 .map(SpeedAndPitch::playbackParameters)

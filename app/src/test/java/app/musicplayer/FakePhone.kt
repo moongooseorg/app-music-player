@@ -120,6 +120,8 @@ class FakePhone {
 
     /** Outlives each test, as it lasts for as long as the process does. */
     val effects: EffectStore = EffectStore.get(app).apply { change { EffectSettings() } }
+    val history: ListeningHistory =
+        ListeningHistory.get(app).apply { change { ListeningSessions() } }
     val service: ServiceController<PlaybackService> =
         Robolectric.buildService(PlaybackService::class.java).create()
 

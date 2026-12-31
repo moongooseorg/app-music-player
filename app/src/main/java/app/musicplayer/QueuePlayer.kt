@@ -10,10 +10,14 @@ import kotlin.random.Random
 
 /**
  * Puts the current song first in the shuffle order. ExoPlayer otherwise places it at a random
- * point, so choosing a song could end playback after only a few others.
+ * point, so choosing a song could end playback after only a few others. The rest is shuffled with
+ * the songs heard in recent [sessions] at the back.
  */
 @OptIn(UnstableApi::class)
-class QueuePlayer(private val exoPlayer: ExoPlayer) : ForwardingPlayer(exoPlayer) {
+class QueuePlayer(
+    private val exoPlayer: ExoPlayer,
+    private val sessions: () -> List<Set<Long>>,
+) : ForwardingPlayer(exoPlayer) {
 
     override fun setMediaItems(
         mediaItems: List<MediaItem>,
@@ -33,7 +37,9 @@ class QueuePlayer(private val exoPlayer: ExoPlayer) : ForwardingPlayer(exoPlayer
         val count = exoPlayer.mediaItemCount
         if (count == 0) return
         val first = exoPlayer.currentMediaItemIndex
-        val order = listOf(first) + (0 until count).filter { it != first }.shuffled()
+        val others = (0 until count).filter { it != first }.shuffled()
+            .recentlyHeardLast(sessions()) { exoPlayer.getMediaItemAt(it).mediaId.toLongOrNull() }
+        val order = listOf(first) + others
         exoPlayer.setShuffleOrder(DefaultShuffleOrder(order.toIntArray(), Random.nextLong()))
     }
 }
