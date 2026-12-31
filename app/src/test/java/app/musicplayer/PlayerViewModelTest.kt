@@ -55,8 +55,12 @@ class PlayerViewModelTest {
     private fun playInOrder(index: Int) {
         viewModel.toggleShuffle()
         waitUntil("shuffle is off") { !phone.player.shuffleModeEnabled }
+        viewModel.playFolder(emptyList())
         viewModel.play(library[index])
-        waitUntil("the song is playing") { phone.player.isPlaying && state.showPause }
+        waitUntil("the song is playing") {
+            phone.player.isPlaying && phone.player.currentMediaItemIndex == index &&
+                state.showPause && state.songId == library[index].id
+        }
     }
 
     @Test
@@ -100,7 +104,7 @@ class PlayerViewModelTest {
     }
 
     @Test
-    fun playingASongShowsItAndQueuesTheWholeLibrary() {
+    fun playingASongFoundBySearchShowsItAndQueuesOnlyIt() {
         loadLibrary()
         viewModel.search("song 3")
         waitUntil("results are filtered") { viewModel.results.value.size == 1 }
@@ -109,7 +113,7 @@ class PlayerViewModelTest {
         waitUntil("the song is playing") { phone.player.isPlaying && state.showPause }
 
         assertEquals(PlayerState(3, "Song 3", "Artist 3", showPause = true, shuffle = true), state)
-        assertEquals(5, phone.player.mediaItemCount)
+        assertEquals(setOf(3L), queuedIds())
     }
 
     @Test
@@ -267,21 +271,41 @@ class PlayerViewModelTest {
     }
 
     @Test
-    fun choosingASongQueuesTheOpenFolder() {
+    fun choosingASongInTheQueueKeepsTheQueueWhateverFolderIsOpen() {
         loadFolders()
+        viewModel.playFolder(listOf("Music"))
+        waitUntil("the folder is playing") { phone.player.isPlaying }
         open(linkinPark)
-        viewModel.play(library.first { it.id == 3L })
-        waitUntil("the song is playing") { phone.player.isPlaying && state.songId == 3L }
-        assertEquals(setOf(2L, 3L), queuedIds())
+        for (id in listOf(3L, 2L, 3L)) {
+            viewModel.play(library.first { it.id == id })
+            waitUntil("the song is playing") {
+                phone.player.isPlaying && phone.player.currentMediaItem?.mediaId == "$id"
+            }
+            assertEquals(setOf(1L, 2L, 3L, 4L), queuedIds())
+        }
     }
 
     @Test
-    fun choosingASongOutsideTheOpenFolderQueuesTheLibrary() {
+    fun choosingASongInAPausedQueueStartsIt() {
+        loadLibrary()
+        playInOrder(0)
+        viewModel.togglePlay()
+        waitUntil("playback pauses") { !phone.player.playWhenReady }
+        viewModel.play(library[3])
+        waitUntil("the song is playing") {
+            phone.player.isPlaying && phone.player.currentMediaItemIndex == 3
+        }
+        assertEquals(5, phone.player.mediaItemCount)
+    }
+
+    @Test
+    fun choosingASongOutsideTheQueueQueuesOnlyThatSong() {
         loadFolders()
-        open(linkinPark)
+        viewModel.playFolder(linkinPark)
+        waitUntil("the folder is playing") { phone.player.isPlaying }
         viewModel.play(library.first { it.id == 1L })
         waitUntil("the song is playing") { phone.player.isPlaying && state.songId == 1L }
-        assertEquals(setOf(1L, 2L, 3L, 4L, 5L), queuedIds())
+        assertEquals(setOf(1L), queuedIds())
     }
 
     @Test
@@ -411,12 +435,12 @@ class PlayerViewModelTest {
     }
 
     @Test
-    fun choosingASongInAPlaylistQueuesThePlaylist() {
+    fun choosingASongInAnOpenPlaylistThatIsNotPlayingQueuesOnlyThatSong() {
         loadFolders()
         openPlaylist(createMix())
         viewModel.play(library.first { it.id == 3L })
         waitUntil("the song is playing") { phone.player.isPlaying && state.songId == 3L }
-        assertEquals(setOf(1L, 2L, 3L), queuedIds())
+        assertEquals(setOf(3L), queuedIds())
     }
 
     @Test

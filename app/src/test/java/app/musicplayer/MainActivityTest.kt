@@ -3,7 +3,10 @@ package app.musicplayer
 import android.Manifest
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.provider.Settings
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -13,6 +16,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -41,6 +45,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w400dp-h800dp")
@@ -203,7 +208,7 @@ class MainActivityTest {
         waitUntil("shuffle is off") { !phone.player.shuffleModeEnabled }
         compose.onNodeWithContentDescription("Shuffle").assertIsOff()
 
-        compose.onNodeWithText("Breathe").performClick()
+        compose.onNodeWithText("Play 3").performClick()
         waitForButton("Pause")
         waitUntil("the song is playing") { phone.player.isPlaying }
         // Once in the list and once in the controls.
@@ -370,6 +375,48 @@ class MainActivityTest {
             .map { it.boundsInRoot }.sortedBy { it.top }
         val pathBar = compose.onNodeWithText("Play 40").fetchSemanticsNode().boundsInRoot
         assertEquals((pathBar.bottom + nowPlaying.top) / 2, row.center.y, 20f)
+    }
+
+    private fun screenshot(): Bitmap {
+        lateinit var picture: Bitmap
+        compose.waitForIdle()
+        scenario.onActivity {
+            val view = it.window.decorView
+            picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(picture))
+        }
+        return picture
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun songsNeverCoverThePathBar() {
+        repeat(40) {
+            phone.mediaStore.add(10L + it, "Track ${10 + it}", "Artist", folder = "Music/Long/")
+        }
+        launchWithFolders()
+        compose.onNode(hasSetTextAction()).performTextInput("track 30")
+        waitForText("Track 30")
+        compose.onNodeWithText("Track 30").performClick()
+        waitUntil("the song is playing") { phone.player.isPlaying && count("Track 30") == 2 }
+        press("Clear search")
+        waitForText("Game")
+        val button = compose.onNodeWithText("Play 43").fetchSemanticsNode().boundsInRoot
+        // Just inside the bottom edge of the bar, clear of any text.
+        val x = button.left.toInt() - 20
+        val y = button.bottom.toInt() + 2
+        val barColor = screenshot().getPixel(x, y)
+
+        compose.onNodeWithText("Track 30").performClick()
+        waitForText("Track 29")
+        repeat(4) {
+            assertEquals(barColor, screenshot().getPixel(x, y))
+            compose.onAllNodes(isRoot())[0].performTouchInput {
+                down(center)
+                repeat(5) { moveBy(Offset(0f, -10f)) }
+                up()
+            }
+        }
     }
 
     @Test

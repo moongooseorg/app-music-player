@@ -240,14 +240,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         queue.indices.shuffled().recentlyHeardLast(history.current.sessions) { queue[it].id }.first()
 
     /**
-     * Plays the song, followed by the rest of the open folder or playlist. A song found by search
-     * outside that is followed by the rest of the library instead.
+     * Moves to the song when it is in the queue, which then continues from there. Any other song
+     * becomes a queue of its own.
      */
     fun play(song: Song) {
-        val open = openSongs()
-        val queue = if (song in open) open else _songs.value.orEmpty()
-        val index = queue.indexOf(song)
-        if (index >= 0) start(queue, index)
+        val controller = controller ?: return
+        if (song !in _songs.value.orEmpty()) return
+        val id = song.id.toString()
+        val index = (0 until controller.mediaItemCount)
+            .firstOrNull { controller.getMediaItemAt(it).mediaId == id }
+        if (index == null) {
+            start(listOf(song), 0)
+        } else {
+            controller.seekTo(index, 0)
+            controller.prepare()
+            controller.play()
+        }
     }
 
     private fun start(queue: List<Song>, index: Int) {

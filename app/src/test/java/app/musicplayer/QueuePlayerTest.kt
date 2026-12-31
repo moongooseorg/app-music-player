@@ -66,6 +66,26 @@ class QueuePlayerTest {
     }
 
     @Test
+    fun jumpingToAShuffledSongLeavesTheRestOfTheOrderAsItWas() {
+        val order = playThrough()
+        for (chosen in listOf(order[30], order[2], order.last())) {
+            player.seekToDefaultPosition(START)
+            val before = playThrough()
+            player.seekToDefaultPosition(START)
+            player.seekTo(chosen, 0)
+            assertEquals(listOf(chosen) + (before - START - chosen), playThrough())
+        }
+    }
+
+    @Test
+    fun jumpingBackToAPlayedSongContinuesWithWhatWasStillToCome() {
+        val order = playThrough()
+        player.seekToDefaultPosition(order[10])
+        player.seekTo(order[4], 0)
+        assertEquals(listOf(order[4]) + order.drop(11), playThrough())
+    }
+
+    @Test
     fun enablingShuffleMidQueueStillPlaysEverySong() {
         player.shuffleModeEnabled = false
         player.seekTo(20, 0)

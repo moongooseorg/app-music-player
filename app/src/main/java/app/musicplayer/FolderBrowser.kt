@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -62,24 +64,27 @@ fun FolderBrowser(
             return@Column
         }
         val place = playlist?.let { "playlist:${it.id}" } ?: contents.path.joinToString("/")
-        scrollPositions.SaveableStateProvider(place) {
-            val list = rememberLazyListState()
-            LaunchedEffect(songToReveal, contents) {
-                // A playlist may still be on screen while the song's folder is being opened.
-                if (songToReveal == null || playlist != null) return@LaunchedEffect
-                val index = contents.songs.indexOfFirst { it.id == songToReveal }
-                if (index < 0) return@LaunchedEffect
-                list.scrollToCenter(contents.playlists.size + contents.folders.size + index)
-                onSongRevealed()
-            }
-            LazyColumn(Modifier.fillMaxSize(), list) {
-                items(contents.playlists, key = { "playlist:${it.id}" }) {
-                    PlaylistRow(it, onOpenPlaylist, playlistAction)
+        // The list loses its own clipping when another folder is opened, and then covers the path bar.
+        Box(Modifier.fillMaxSize().clipToBounds()) {
+            scrollPositions.SaveableStateProvider(place) {
+                val list = rememberLazyListState()
+                LaunchedEffect(songToReveal, contents) {
+                    // A playlist may still be on screen while the song's folder is being opened.
+                    if (songToReveal == null || playlist != null) return@LaunchedEffect
+                    val index = contents.songs.indexOfFirst { it.id == songToReveal }
+                    if (index < 0) return@LaunchedEffect
+                    list.scrollToCenter(contents.playlists.size + contents.folders.size + index)
+                    onSongRevealed()
                 }
-                items(contents.folders, key = { "folder:${it.name}" }) {
-                    FolderRow(it, onOpenFolder, folderAction)
+                LazyColumn(Modifier.fillMaxSize(), list) {
+                    items(contents.playlists, key = { "playlist:${it.id}" }) {
+                        PlaylistRow(it, onOpenPlaylist, playlistAction)
+                    }
+                    items(contents.folders, key = { "folder:${it.name}" }) {
+                        FolderRow(it, onOpenFolder, folderAction)
+                    }
+                    items(contents.songs, key = Song::id) { songRow(it) }
                 }
-                items(contents.songs, key = Song::id) { songRow(it) }
             }
         }
     }
