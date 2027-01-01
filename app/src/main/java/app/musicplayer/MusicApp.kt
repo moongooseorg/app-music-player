@@ -33,6 +33,7 @@ fun MusicApp(
             SettingsScreen(
                 normalize,
                 scan,
+                debugInfo = { viewModel.debugInfo.collectAsStateWithLifecycle().value },
                 onNormalize = viewModel::setNormalize,
                 onStartScan = viewModel::startScan,
                 onStopScan = viewModel::stopScan,

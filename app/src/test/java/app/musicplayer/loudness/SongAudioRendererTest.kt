@@ -29,7 +29,7 @@ class SongAudioRendererTest {
     private val listener = ShadowAudioTrack.OnAudioDataWrittenListener { _, data, _ ->
         synchronized(heard) { heard.write(data) }
     }
-    private val gains = mapOf(1L to 1f, 2L to 0.5f, 3L to 4f)
+    @Volatile private var gains = mapOf(1L to 1f, 2L to 0.5f, 3L to 4f)
     private val player = createExoPlayer(RuntimeEnvironment.getApplication()) { gains[it] ?: 0f }
 
     init {
@@ -93,6 +93,48 @@ class SongAudioRendererTest {
         player.seekTo(1, SECONDS * 1_000L - 500)
         waitUntil("the songs end again") { samples().size >= RATE * SECONDS }
         assertTrue(samples().take(RATE / 4).drop(FADE).all { abs(it - 2_000) <= 20 })
+    }
+
+    private fun settled() = samples().takeLast(RATE / 4)
+
+    @Test
+    fun startingAnotherQueueWhilePlayingUsesItsVolume() {
+        player.setMediaItems(listOf(song(1, 2_000)))
+        player.prepare()
+        player.play()
+        waitUntil("the first song plays") { samples().isNotEmpty() }
+        player.setMediaItems(listOf(song(2, 4_000)))
+        player.prepare()
+        playToEnd()
+        assertEquals(2_000, settled().last())
+
+        player.setMediaItems(listOf(song(3, 500)), 0, 0)
+        player.prepare()
+        playToEnd()
+        assertEquals(2_000, settled().last())
+    }
+
+    @Test
+    fun aSongOnRepeatKeepsItsVolume() {
+        player.repeatMode = Player.REPEAT_MODE_ONE
+        player.setMediaItems(listOf(song(3, 500)))
+        player.prepare()
+        player.play()
+        waitUntil("the song has repeated") { samples().size > RATE * SECONDS * 2 }
+        assertEquals(2_000, settled().last())
+    }
+
+    @Test
+    fun changingTheGainIsHeardWithinTheSong() {
+        gains = gains + (3L to 1f)
+        player.setMediaItems(listOf(song(3, 500)))
+        player.prepare()
+        playToEnd()
+        assertEquals(500, settled().last())
+        gains = gains + (3L to 4f)
+        player.seekTo(0, 0)
+        waitUntil("the song ends again") { samples().size >= RATE * SECONDS * 2 }
+        assertEquals(2_000, settled().last())
     }
 
     private companion object {

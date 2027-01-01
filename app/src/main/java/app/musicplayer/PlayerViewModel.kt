@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -319,6 +320,30 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     /** Heard right away, as the playback service follows the same settings. */
     fun changeEffects(change: (EffectSettings) -> EffectSettings) = effectStore.change(change)
 
+    /** Kept up to date only while it is on screen. Null when nothing is playing. */
+    val debugInfo: StateFlow<SongDebugInfo?> = flow {
+        while (true) {
+            emit(readDebugInfo())
+            delay(DEBUG_INTERVAL_MS)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+
+    private fun readDebugInfo(): SongDebugInfo? {
+        val song = _songs.value?.find { it.id == _player.value.songId } ?: return null
+        return SongDebugInfo(
+            song = song,
+            scan = when {
+                loudnessStore.isMeasured(song) -> ScanResult.SCANNED
+                loudnessStore.isUnreadable(song) -> ScanResult.UNREADABLE
+                else -> ScanResult.NOT_SCANNED
+            },
+            loudness = loudnessStore.loudnessOf(song.id),
+            normalize = normalize.value,
+            applied = loudnessStore.applied?.takeIf { it.songId == song.id }?.change,
+            effects = effects.value.enabled,
+        )
+    }
+
     fun setNormalize(on: Boolean) = loudnessStore.setNormalize(on)
 
     fun startScan() = scanner.start()
@@ -349,6 +374,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private companion object {
         const val PROGRESS_INTERVAL_MS = 250L
+        const val DEBUG_INTERVAL_MS = 500L
     }
 }
 

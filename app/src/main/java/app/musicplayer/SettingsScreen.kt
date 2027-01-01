@@ -26,6 +26,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalView
@@ -39,21 +43,27 @@ import app.musicplayer.loudness.ScanState
 fun SettingsScreen(
     normalize: Boolean,
     scan: ScanState,
+    debugInfo: @Composable () -> SongDebugInfo?,
     onNormalize: (Boolean) -> Unit,
     onStartScan: () -> Unit,
     onStopScan: () -> Unit,
     onClose: () -> Unit,
 ) {
     BackHandler(onBack = onClose)
+    var debugging by rememberSaveable { mutableStateOf(false) }
     if (scan.scanning) KeepScreenOn()
     Scaffold(
         topBar = { TitleBar(stringResource(R.string.settings), onClose) },
-        bottomBar = { ScanOutput(scan) },
+        bottomBar = { Output { if (debugging) DebugOutput(debugInfo()) else ScanOutput(scan) } },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             ScanSection(scan, onStartScan, onStopScan)
             HorizontalDivider()
             NormalizeSwitch(normalize, scan.canNormalize, onNormalize)
+            HorizontalDivider()
+            OutlinedButton({ debugging = !debugging }, Modifier.fillMaxWidth().padding(16.dp)) {
+                Text(stringResource(if (debugging) R.string.hide_debug else R.string.show_debug))
+            }
         }
     }
 }
@@ -116,40 +126,45 @@ private fun NormalizeSwitch(on: Boolean, available: Boolean, onChange: (Boolean)
 }
 
 @Composable
-private fun ScanOutput(scan: ScanState) {
+private fun Output(content: @Composable () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val total = scan.processed + scan.remaining
-            when {
-                scan.checking -> {
-                    Text(stringResource(R.string.checking_songs))
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-                scan.scanning -> {
-                    Text(stringResource(R.string.scan_progress, scan.processed, scan.remaining))
-                    LinearProgressIndicator(
-                        progress = { if (total == 0) 1f else scan.processed.toFloat() / total },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                scan.remaining > 0 -> Text(
-                    pluralStringResource(R.plurals.songs_unscanned, scan.remaining, scan.remaining),
-                )
-                else -> Text(stringResource(R.string.all_scanned))
-            }
-            if (scan.unreadable.isNotEmpty()) {
-                Text(
-                    stringResource(R.string.unreadable_songs),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                LazyColumn(Modifier.heightIn(max = 160.dp)) {
-                    items(scan.unreadable, key = Song::id) {
-                        Text(it.path, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ScanOutput(scan: ScanState) {
+    val total = scan.processed + scan.remaining
+    when {
+        scan.checking -> {
+            Text(stringResource(R.string.checking_songs))
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        scan.scanning -> {
+            Text(stringResource(R.string.scan_progress, scan.processed, scan.remaining))
+            LinearProgressIndicator(
+                progress = { if (total == 0) 1f else scan.processed.toFloat() / total },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        scan.remaining > 0 -> Text(
+            pluralStringResource(R.plurals.songs_unscanned, scan.remaining, scan.remaining),
+        )
+        else -> Text(stringResource(R.string.all_scanned))
+    }
+    if (scan.unreadable.isNotEmpty()) {
+        Text(
+            stringResource(R.string.unreadable_songs),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        LazyColumn(Modifier.heightIn(max = 160.dp)) {
+            items(scan.unreadable, key = Song::id) {
+                Text(it.path, style = MaterialTheme.typography.bodySmall)
             }
         }
     }

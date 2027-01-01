@@ -5,15 +5,20 @@ import app.musicplayer.effects.decibelsToGain
 /** How loud a whole song is, in LUFS, and the decibels of its [peak], where 0 is full scale. */
 data class Loudness(val level: Float, val peak: Float) {
 
+    /** The decibels that would make the song exactly as loud as the others. */
+    val wantedChange: Float get() = TARGET - level
+
     /**
-     * What to multiply the song by to make it as loud as the others. Quiet songs with loud moments
-     * are raised less, as those moments would be squashed by the limiter.
+     * The decibels the song is changed by. Quiet songs with loud moments are raised less, as those
+     * moments would be squashed by the limiter.
      */
-    val gain: Float
-        get() = decibelsToGain(minOf(TARGET - level, MAX_BOOST, MAX_OVERSHOOT - peak))
+    val change: Float get() = minOf(wantedChange, MAX_BOOST, MAX_OVERSHOOT - peak)
+
+    /** What to multiply the song by. */
+    val gain: Float get() = decibelsToGain(change)
 
     companion object {
-        private const val TARGET = -16f
+        const val TARGET = -16f
         private const val MAX_BOOST = 12f
         private const val MAX_OVERSHOOT = 6f
 

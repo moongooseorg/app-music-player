@@ -72,15 +72,23 @@ class LoudnessStore internal constructor(private val context: Context) {
 
     /** What to multiply the song by, which is 1 while its loudness is unknown. */
     fun gain(songId: Long?): Float {
-        if (songId == null || !_normalize.value) return 1f
-        return measurementOf(songId)?.loudness?.gain ?: 1f
+        val loudness = if (_normalize.value) songId?.let(::loudnessOf) else null
+        return (loudness?.gain ?: 1f).also { applied = Applied(songId, loudness?.change ?: 0f) }
     }
+
+    /** The latest answer of [gain], which is what the player really did, in decibels. */
+    data class Applied(val songId: Long?, val change: Float)
+
+    @Volatile var applied: Applied? = null
+        private set
+
+    fun loudnessOf(songId: Long): Loudness? = measurementOf(songId)?.loudness
 
     private fun measurementOf(songId: Long) = files[songId]?.let { measurements[it.fingerprint] }
 
     fun isProcessed(song: Song) = measurementOf(song.id) != null
 
-    fun isMeasured(song: Song) = measurementOf(song.id)?.loudness != null
+    fun isMeasured(song: Song) = loudnessOf(song.id) != null
 
     /** Whether the song was tried, or could not even be opened. */
     fun isUnreadable(song: Song) =

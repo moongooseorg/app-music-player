@@ -37,6 +37,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.media3.common.Player
 import androidx.test.core.app.ActivityScenario
 import app.musicplayer.effects.Reverb
+import app.musicplayer.loudness.Loudness
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -491,5 +493,33 @@ class MainActivityTest {
             MediaFormat.createAudioFormat("audio/raw", 48_000, 2),
             ByteArray(48_000 * 4),
         )
+    }
+
+    @Test
+    fun debugInfoShowsWhatHappensToTheCurrentSong() {
+        launchWithSongs()
+        waitForButton("Settings, there are songs to scan")
+        press("Settings, there are songs to scan")
+        compose.onNodeWithText("Show debug info").performClick()
+        waitForText("Nothing playing")
+        press("Back")
+        compose.onNodeWithText("Breathe").performClick()
+        waitUntil("the song is playing") { phone.player.isPlaying && count("Breathe") == 2 }
+        press("Settings, there are songs to scan")
+        compose.onNodeWithText("Show debug info").performClick()
+        waitForText("Not scanned")
+        compose.onNodeWithText("Music/1.mp3").assertIsDisplayed()
+
+        val song = Song(1, "Breathe", null, "1.mp3")
+        runBlocking { phone.loudness.save(song, Loudness(level = -26f, peak = -1f)) }
+        phone.loudness.setNormalize(true)
+        phone.loudness.gain(1)
+        waitForText("Scanned")
+        compose.onNodeWithText("-26.0 LUFS").assertIsDisplayed()
+        compose.onNodeWithText("+10.0 dB").assertIsDisplayed()
+        // Allowed, and applied.
+        waitUntil("the change is applied") { count("+7.0 dB") == 2 }
+        compose.onNodeWithText("Hide debug info").performClick()
+        compose.onNodeWithText("3 songs have not been scanned yet.").assertIsDisplayed()
     }
 }
