@@ -301,44 +301,55 @@ class PlaylistScreensTest {
     }
 
     @Test
-    fun aPlaylistCanBeFilledWithTheSongsOfAFolderInABpmRange() {
+    fun musicCanBeFilteredByBpmAndFolderWhileAddingIt() {
         waitUntil("the songs are identified") { (1L..4L).all { phone.metrics.overridesOf(it) != null } }
         val numb = Song(2, "Numb", "Linkin Park", "2.mp3")
         runBlocking { phone.metrics.save(numb, SongMetrics(Loudness(-10f, 0f), bpm = 110.4f)) }
         phone.metrics.override(1) { it.copy(bpm = 110f) }
         phone.metrics.override(4) { it.copy(bpm = 150f) }
         openPlaylists()
-        tap("New BPM playlist")
-        compose.onNodeWithText("Create").assertIsNotEnabled()
+        create("Running")
+        tap("Add music")
+        see("Add 4")
+        tap("Filter by BPM")
         compose.onNodeWithText("Lowest BPM").performTextInput("120")
         compose.onNodeWithText("Highest BPM").performTextInput("110")
         see("The lowest BPM must not be above the highest.")
-        compose.onNodeWithText("Create").assertIsNotEnabled()
+        see("Add 4")
 
         compose.onNodeWithText("Lowest BPM").performTextReplacement("100")
-        see("2 songs match. 1 song in this folder has no BPM.")
+        see("1 of 3 songs match")
+        see("1 song here has no BPM yet.")
+        see("Add 2")
+        // Ticks only the matching song, and links nothing.
+        press("Include Game")
+        see("Add 1")
+        press("Include Game")
+        see("Add 2")
+
         tap("Normal")
-        // Found in a subfolder. The value the app calculated is rounded.
-        see("1 song matches. 1 song in this folder has no BPM.")
+        see("1 of 2 songs match")
+        tap("Linkin Park")
+        // The value the app calculated is rounded.
         see("110.4 BPM")
-        tap("Create")
-        see("Normal 100–110 BPM")
+        assertEquals(0, count("Faint"))
+        tap("Add 1")
+        see("Added 1")
+
+        // The search looks everywhere, but follows the filter as well.
+        compose.onNodeWithText("Search song, artist or file name").performTextInput("a")
+        see("Halo Theme")
+        assertEquals(0, count("Faint"))
+        press("Clear search")
+
+        // Without the filter, everything is listed again.
+        tap("Filter by BPM")
+        see("Faint")
+        tap("Done")
         see("Numb")
         assertEquals(0, count("Halo Theme"))
         press("Back")
         see("1 song")
-
-        // The same again needs another name.
-        tap("New BPM playlist")
-        compose.onNodeWithText("Lowest BPM").performTextInput("100")
-        compose.onNodeWithText("Highest BPM").performTextInput("110")
-        tap("Normal")
-        see("Another playlist already has this name.")
-        compose.onNodeWithText("Create").assertIsNotEnabled()
-        compose.onNodeWithText("Name").performTextInput("Running")
-        tap("Create")
-        see("Running")
-        see("Numb")
     }
 
     @Test

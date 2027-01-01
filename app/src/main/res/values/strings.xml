@@ -23,13 +23,11 @@
     <string name="playlists">Playlists</string>
     <string name="manage_playlists">Manage playlists</string>
     <string name="new_playlist">New playlist</string>
-    <string name="new_bpm_playlist">New BPM playlist</string>
-    <string name="create">Create</string>
+    <string name="filter_by_bpm">Filter by BPM</string>
+    <string name="no_bpm_matches">No songs here are in this range.</string>
     <string name="lowest_bpm">Lowest BPM</string>
     <string name="highest_bpm">Highest BPM</string>
     <string name="bpm_order">The lowest BPM must not be above the highest.</string>
-    <string name="bpm_playlist_hint">Enter a BPM range and open the folder to search. Its subfolders are included.</string>
-    <string name="bpm_playlist_name">%1$s %2$d–%3$d BPM</string>
     <string name="rename_playlist">Rename playlist</string>
     <string name="playlist_name">Name</string>
     <string name="name_taken">Another playlist already has this name.</string>
@@ -171,13 +169,13 @@
         <item quantity="one">%d song could not be read. Debug info shows which one.</item>
         <item quantity="other">%d songs could not be read. Debug info shows which ones.</item>
     </plurals>
-    <plurals name="bpm_matches">
-        <item quantity="one">%d song matches.</item>
-        <item quantity="other">%d songs match.</item>
+    <plurals name="matches_of">
+        <item quantity="one">%1$d of %2$d song matches</item>
+        <item quantity="other">%1$d of %2$d songs match</item>
     </plurals>
     <plurals name="without_bpm">
-        <item quantity="one">%d song in this folder has no BPM.</item>
-        <item quantity="other">%d songs in this folder have no BPM.</item>
+        <item quantity="one">%d song here has no BPM yet.</item>
+        <item quantity="other">%d songs here have no BPM yet.</item>
     </plurals>
     <plurals name="song_count">
         <item quantity="one">%d song</item>

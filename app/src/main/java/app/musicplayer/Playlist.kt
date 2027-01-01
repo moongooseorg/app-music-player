@@ -19,6 +19,11 @@ data class Playlist(
 
     fun withoutSong(path: String): Playlist = copy(songs = songs - path)
 
+    fun withSongs(added: List<Song>): Playlist =
+        copy(songs = songs + added.filterNot(::includes).map(Song::path))
+
+    fun withoutSongs(removed: List<Song>): Playlist = copy(songs = songs - removed.map(Song::path).toSet())
+
     /** Links the folder, which replaces anything already added from inside it. */
     fun withFolder(path: FolderPath): Playlist = copy(
         songs = songs.filterNot { it.split('/').dropLast(1).isWithin(path) }.toSet(),

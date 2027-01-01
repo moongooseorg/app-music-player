@@ -189,10 +189,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /** Returns the new playlist's id, or null when the playlists are still being read. */
-    fun createPlaylist(name: String, songs: List<Song> = emptyList()): String? {
+    fun createPlaylist(name: String): String? {
         if (_playlists.value == null) return null
         val id = UUID.randomUUID().toString()
-        changePlaylists { it + Playlist(id, name, songs.map(Song::path).toSet()) }
+        changePlaylists { it + Playlist(id, name) }
         return id
     }
 

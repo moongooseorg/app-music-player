@@ -2,9 +2,7 @@ package app.musicplayer
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -34,7 +32,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -46,8 +43,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-/** Room to scroll the last row out from under the floating buttons. */
-private fun listPadding(buttons: Int) = PaddingValues(bottom = 16.dp + 72.dp * buttons)
+/** Room to scroll the last row out from under the floating button. */
+private val listPadding = PaddingValues(bottom = 88.dp)
 
 /** Creates, edits, renames and deletes playlists. */
 @Composable
@@ -57,39 +54,28 @@ fun PlaylistManager(viewModel: PlayerViewModel, onClose: () -> Unit) {
     val songs = library.orEmpty()
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var picking by rememberSaveable { mutableStateOf(false) }
-    var choosingBpm by rememberSaveable { mutableStateOf(false) }
 
     val editing = playlists?.find { it.id == editingId }
     when {
-        editing == null && choosingBpm -> {
-            val bpms by viewModel.bpms.collectAsStateWithLifecycle()
-            BpmPlaylistScreen(
-                songs = songs,
-                bpms = bpms,
-                takenNames = playlists.orEmpty().map(Playlist::name),
-                onCreate = { name, found ->
-                    editingId = viewModel.createPlaylist(name, found)
-                    choosingBpm = false
-                },
-                onClose = { choosingBpm = false },
-            )
-        }
         editing == null -> PlaylistList(
             playlists = playlists,
             songs = songs,
             onCreate = { editingId = viewModel.createPlaylist(it) },
-            onCreateByBpm = { choosingBpm = true },
             onEdit = { editingId = it },
             onRename = { id, name -> viewModel.changePlaylist(id) { it.copy(name = name) } },
             onDelete = viewModel::deletePlaylist,
             onClose = onClose,
         )
-        picking -> MusicPicker(
-            playlist = editing,
-            songs = songs,
-            onChange = { viewModel.changePlaylist(editing.id, it) },
-            onClose = { picking = false },
-        )
+        picking -> {
+            val bpms by viewModel.bpms.collectAsStateWithLifecycle()
+            MusicPicker(
+                playlist = editing,
+                songs = songs,
+                bpms = bpms,
+                onChange = { viewModel.changePlaylist(editing.id, it) },
+                onClose = { picking = false },
+            )
+        }
         else -> PlaylistEditor(
             playlist = editing,
             songs = songs,
@@ -105,7 +91,6 @@ private fun PlaylistList(
     playlists: List<Playlist>?,
     songs: List<Song>,
     onCreate: (String) -> Unit,
-    onCreateByBpm: () -> Unit,
     onEdit: (String) -> Unit,
     onRename: (id: String, name: String) -> Unit,
     onDelete: (String) -> Unit,
@@ -140,16 +125,11 @@ private fun PlaylistList(
 
     Scaffold(
         topBar = { TitleBar(stringResource(R.string.playlists), onClose) },
-        floatingActionButton = {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                AddButton(R.string.new_bpm_playlist, onCreateByBpm)
-                AddButton(R.string.new_playlist) { creating = true }
-            }
-        },
+        floatingActionButton = { AddButton(R.string.new_playlist) { creating = true } },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             if (playlists?.isEmpty() == true) Message(R.string.no_playlists)
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding(buttons = 2)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
                 items(all, key = Playlist::id) { playlist ->
                     val count = remember(songs, playlist) { songsIn(songs, playlist).size }
                     ListItem(
@@ -206,7 +186,7 @@ private fun PlaylistEditor(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             if (folders.isEmpty() && added.isEmpty()) Message(R.string.playlist_empty)
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding(buttons = 1)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
                 items(folders, key = { "folder:${it.path.joinToString("/")}" }) { folder ->
                     val name = folderName(folder.path)
                     ListItem(

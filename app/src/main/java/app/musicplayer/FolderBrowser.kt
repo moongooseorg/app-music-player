@@ -52,6 +52,8 @@ fun FolderBrowser(
     playlistAction: @Composable (id: String, name: String) -> Unit = { _, _ -> },
     songToReveal: Long? = null,
     onSongRevealed: () -> Unit = {},
+    folderDetail: @Composable (Folder) -> Unit = { SongCount(it.songCount) },
+    footer: (@Composable () -> Unit)? = null,
     songRow: @Composable (Song) -> Unit,
 ) {
     val playlist = contents.playlist
@@ -81,9 +83,10 @@ fun FolderBrowser(
                         PlaylistRow(it, onOpenPlaylist, playlistAction)
                     }
                     items(contents.folders, key = { "folder:${it.name}" }) {
-                        FolderRow(it, onOpenFolder, folderAction)
+                        FolderRow(it, onOpenFolder, folderDetail, folderAction)
                     }
                     items(contents.songs, key = Song::id) { songRow(it) }
+                    footer?.let { item(key = "footer") { it() } }
                 }
             }
         }
@@ -170,13 +173,14 @@ private fun pathBarColors() = MaterialTheme.colorScheme.onSecondaryContainer.let
 private fun FolderRow(
     folder: Folder,
     onOpen: (FolderPath) -> Unit,
+    detail: @Composable (Folder) -> Unit,
     action: @Composable (FolderPath) -> Unit,
 ) {
     ListItem(
         modifier = Modifier.clickable { onOpen(folder.path) },
         leadingContent = { Icon(painterResource(R.drawable.ic_folder), contentDescription = null) },
         headlineContent = { Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = { SongCount(folder.songCount) },
+        supportingContent = { detail(folder) },
         trailingContent = { action(folder.path) },
     )
 }
