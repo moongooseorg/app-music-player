@@ -12,9 +12,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -29,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -61,10 +64,11 @@ fun SettingsScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            ScanSection(scan, onStartScan, onStopScan)
-            HorizontalDivider()
-            NormalizeSwitch(normalize, scan.canNormalize, onNormalize)
-            HorizontalDivider()
+            Card(Modifier.fillMaxWidth().padding(16.dp)) {
+                ScanSection(scan, onStartScan, onStopScan)
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                NormalizeSwitch(normalize, scan.canNormalize, onNormalize)
+            }
             OutlinedButton({ debugging = !debugging }, Modifier.fillMaxWidth().padding(16.dp)) {
                 Text(stringResource(if (debugging) R.string.hide_debug else R.string.show_debug))
             }
@@ -135,6 +139,7 @@ private fun NormalizeSwitch(on: Boolean, available: Boolean, onChange: (Boolean)
         headlineContent = { Text(stringResource(R.string.normalize)) },
         supportingContent = { Text(stringResource(hint)) },
         trailingContent = { Switch(checked = on, onCheckedChange = null, enabled = enabled) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
 }
 

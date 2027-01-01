@@ -98,7 +98,7 @@
     <string name="settings">Settings</string>
     <string name="settings_scan_needed">Settings, there are songs to scan</string>
     <string name="scan_title">Song volume scan</string>
-    <string name="scan_explanation">Measures how loud each song is, so that they can all play at a similar volume. Your music files are not changed. After the first scan, only new songs need scanning.</string>
+    <string name="scan_explanation">Measures how loud each song is, so that they can all play at a similar volume. After the first scan, only new songs need scanning.</string>
     <string name="scan">Scan songs</string>
     <string name="no_new_songs">No new songs to scan</string>
     <string name="stop_scan">Stop scanning</string>
