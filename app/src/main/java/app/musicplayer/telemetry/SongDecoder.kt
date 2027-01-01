@@ -1,4 +1,4 @@
-package app.musicplayer.loudness
+package app.musicplayer.telemetry
 
 import android.content.ContentUris
 import android.content.Context
@@ -11,14 +11,14 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** Decodes a whole song, much faster than it plays, to measure its loudness. */
+/** Decodes a whole song, much faster than it plays, to measure its loudness and tempo. */
 class SongDecoder(private val context: Context) {
 
     /**
      * [checkActive] is called regularly, and can throw to give up early. Throws some other exception
      * when the song cannot be decoded.
      */
-    fun measure(songId: Long, checkActive: () -> Unit): Loudness {
+    fun measure(songId: Long, checkActive: () -> Unit): SongMetrics {
         val extractor = MediaExtractor()
         try {
             val uri = ContentUris.withAppendedId(Media.EXTERNAL_CONTENT_URI, songId)
@@ -46,9 +46,14 @@ class SongDecoder(private val context: Context) {
         codec: MediaCodec,
         inputFormat: MediaFormat,
         checkActive: () -> Unit,
-    ): Loudness {
-        val meter = LoudnessMeter()
-        var pcm = Pcm(inputFormat).also { meter.configure(it.sampleRate, it.channels) }
+    ): SongMetrics {
+        val loudness = LoudnessMeter()
+        val tempo = TempoMeter()
+        fun configure(pcm: Pcm) {
+            loudness.configure(pcm.sampleRate, pcm.channels)
+            tempo.configure(pcm.sampleRate, pcm.channels)
+        }
+        var pcm = Pcm(inputFormat).also(::configure)
         val info = MediaCodec.BufferInfo()
         var inputEnded = false
         var idleRounds = 0
@@ -72,7 +77,7 @@ class SongDecoder(private val context: Context) {
                 val changed = Pcm(codec.outputFormat)
                 if (changed != pcm) {
                     pcm = changed
-                    meter.configure(pcm.sampleRate, pcm.channels)
+                    configure(pcm)
                 }
             } else if (index >= 0) {
                 idleRounds = 0
@@ -80,10 +85,13 @@ class SongDecoder(private val context: Context) {
                     val buffer = codec.getOutputBuffer(index)!!
                     buffer.position(info.offset).limit(info.offset + info.size)
                     val count = pcm.read(buffer)
-                    meter.add(samples, count)
+                    loudness.add(samples, count)
+                    tempo.add(samples, count)
                 }
                 codec.releaseOutputBuffer(index, false)
-                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return meter.result()
+                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                    return SongMetrics(loudness.result(), tempo.result())
+                }
             }
         }
     }

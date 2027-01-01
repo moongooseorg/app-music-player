@@ -1,4 +1,4 @@
-package app.musicplayer.loudness
+package app.musicplayer.telemetry
 
 import android.content.Context
 import android.os.Handler

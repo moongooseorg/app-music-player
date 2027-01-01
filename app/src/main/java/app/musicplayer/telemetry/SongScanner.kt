@@ -1,4 +1,4 @@
-package app.musicplayer.loudness
+package app.musicplayer.telemetry
 
 import android.media.MediaCodec
 import app.musicplayer.Song
@@ -24,8 +24,6 @@ data class ScanState(
     val processed: Int = 0,
     val remaining: Int = 0,
     val unreadable: List<Song> = emptyList(),
-    /** Whether the loudness of any song is known, as there is nothing to normalize before that. */
-    val canNormalize: Boolean = false,
     /** Whether everything was scanned before, which means that what [remaining] counts is new. */
     val scannedBefore: Boolean = false,
 ) {
@@ -33,16 +31,21 @@ data class ScanState(
 }
 
 /**
- * Finds songs of unknown loudness and measures them when asked to. Stops along with the [scope],
+ * Finds songs with unknown metrics and measures them when asked to. Stops along with the [scope],
  * which must use the main thread, and then goes on at the next [check].
  */
-class LoudnessScanner(
-    private val store: LoudnessStore,
+class SongScanner(
+    private val store: MetricsStore,
     private val scope: CoroutineScope,
-    private val measure: (songId: Long, checkActive: () -> Unit) -> Loudness,
+    private val measure: (songId: Long, checkActive: () -> Unit) -> SongMetrics,
 ) {
     private val _state = MutableStateFlow(ScanState())
     val state: StateFlow<ScanState> = _state.asStateFlow()
+
+    private val _single = MutableStateFlow<Long?>(null)
+
+    /** The song that is being processed by [processOnly]. */
+    val single: StateFlow<Long?> = _single.asStateFlow()
 
     private var library = emptyList<Song>()
     private var job: Job? = null
@@ -61,6 +64,21 @@ class LoudnessScanner(
     fun stop() {
         store.scanning = false
         restart()
+    }
+
+    /** Leaves the rest of the library alone, and measures the song even if that was done before. */
+    fun processOnly(song: Song) {
+        if (_single.value != null) return
+        _single.value = song.id
+        scope.launch {
+            try {
+                process(song)
+                // While the library is being checked, that is about to publish this as well.
+                if (!_state.value.checking) publish(library)
+            } finally {
+                _single.value = null
+            }
+        }
     }
 
     private fun restart() {
@@ -97,7 +115,7 @@ class LoudnessScanner(
     }
 
     private suspend fun process(song: Song) {
-        val loudness = try {
+        val metrics = try {
             withContext(Dispatchers.IO) { measure(song.id) { ensureActive() } }
         } catch (e: CancellationException) {
             throw e
@@ -108,7 +126,7 @@ class LoudnessScanner(
         } catch (_: Exception) {
             null
         }
-        store.save(song, loudness)
+        store.save(song, metrics)
     }
 
     private fun isWaiting(song: Song) = !store.isProcessed(song) && !store.isUnreadable(song)
@@ -122,7 +140,6 @@ class LoudnessScanner(
             processed = songs.size - remaining,
             remaining = remaining,
             unreadable = songs.filter(store::isUnreadable),
-            canNormalize = songs.any(store::isMeasured),
             scannedBefore = store.scannedBefore,
         )
     }

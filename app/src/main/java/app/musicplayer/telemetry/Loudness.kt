@@ -1,4 +1,4 @@
-package app.musicplayer.loudness
+package app.musicplayer.telemetry
 
 import app.musicplayer.effects.decibelsToGain
 

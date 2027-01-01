@@ -27,8 +27,8 @@ import androidx.media3.session.MediaSessionService
 import app.musicplayer.effects.EffectStore
 import app.musicplayer.effects.EffectsProcessorChain
 import app.musicplayer.effects.SpeedAndPitch
-import app.musicplayer.loudness.LoudnessStore
-import app.musicplayer.loudness.SongAudioRenderer
+import app.musicplayer.telemetry.MetricsStore
+import app.musicplayer.telemetry.SongAudioRenderer
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.MainScope
@@ -47,7 +47,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val history = ListeningHistory.get(this)
-        val player = QueuePlayer(createExoPlayer(this, LoudnessStore.get(this)::gain)) { history.current.sessions }
+        val player = QueuePlayer(createExoPlayer(this, MetricsStore.get(this)::gain)) { history.current.sessions }
         player.addListener(SkipUnplayableSongs(player))
         player.addListener(ListeningRecorder(player, history, scope))
         scope.launch {

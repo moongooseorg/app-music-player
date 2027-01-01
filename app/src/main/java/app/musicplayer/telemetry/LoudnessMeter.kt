@@ -1,4 +1,4 @@
-package app.musicplayer.loudness
+package app.musicplayer.telemetry
 
 import kotlin.math.PI
 import kotlin.math.abs

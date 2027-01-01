@@ -1,8 +1,9 @@
-package app.musicplayer.loudness
+package app.musicplayer.telemetry
 
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.ParcelFileDescriptor.AutoCloseInputStream
@@ -10,6 +11,7 @@ import android.provider.MediaStore.Audio.Media
 import androidx.annotation.VisibleForTesting
 import androidx.core.content.edit
 import app.musicplayer.Song
+import app.musicplayer.effects.decibelsToGain
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -18,6 +20,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.FileNotFoundException
@@ -28,24 +31,34 @@ import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Remembers how loud each song is, and shares it between the settings and the playback service.
+ * Remembers the metrics of each song, and what the user overrides, and shares them between the settings and the playback service.
  * Songs are told apart by a fingerprint of their content, so moving or renaming files is harmless.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class LoudnessStore internal constructor(private val context: Context) {
+class MetricsStore internal constructor(private val context: Context) {
 
     /** The fingerprint of a file, which holds for as long as its size and date stay the same. */
     private data class KnownFile(val size: Long, val modified: Long, val fingerprint: String)
 
-    /** [loudness] is null when the song could not be read. */
-    private data class Measurement(val loudness: Loudness?)
+    /** [metrics] is null when the song could not be read. */
+    private data class Measurement(val metrics: SongMetrics?, val processing: Int)
 
     private val preferences = context.getSharedPreferences("loudness", Context.MODE_PRIVATE)
-    private val database = Database(context)
+    private val database = Database(context) {
+        // Everything has to be processed again, so there are no songs yet that count as new.
+        scannedBefore = false
+    }
     private val queue = Dispatchers.IO.limitedParallelism(1)
+    private val scope = CoroutineScope(SupervisorJob() + queue)
 
     private val files = ConcurrentHashMap<Long, KnownFile>()
     private val measurements = ConcurrentHashMap<String, Measurement>()
+    private val overrides = ConcurrentHashMap<String, Overrides>()
+
+    private val _revision = MutableStateFlow(0)
+
+    /** Goes up whenever the metrics or overrides of any song change. */
+    val revision: StateFlow<Int> = _revision.asStateFlow()
 
     private val _normalize = MutableStateFlow(preferences.getBoolean(NORMALIZE, false))
     val normalize: StateFlow<Boolean> = _normalize.asStateFlow()
@@ -67,7 +80,7 @@ class LoudnessStore internal constructor(private val context: Context) {
 
     init {
         // Everything else in the queue waits for this.
-        CoroutineScope(SupervisorJob() + queue).launch { load() }
+        scope.launch { load() }
     }
 
     fun setNormalize(on: Boolean) {
@@ -80,10 +93,15 @@ class LoudnessStore internal constructor(private val context: Context) {
         preferences.edit { putBoolean(THROTTLE, on) }
     }
 
-    /** What to multiply the song by, which is 1 while its loudness is unknown. */
+    /** What to multiply the song by, which is 1 while nothing is known about its volume. */
     fun gain(songId: Long?): Float {
-        val loudness = if (_normalize.value) songId?.let(::loudnessOf) else null
-        return (loudness?.gain ?: 1f).also { applied = Applied(songId, loudness?.change ?: 0f) }
+        val change = if (_normalize.value && songId != null) {
+            overridesOf(songId)?.change ?: metricsOf(songId)?.loudness?.change ?: 0f
+        } else {
+            0f
+        }
+        applied = Applied(songId, change)
+        return decibelsToGain(change)
     }
 
     /** The latest answer of [gain], which is what the player really did, in decibels. */
@@ -92,17 +110,41 @@ class LoudnessStore internal constructor(private val context: Context) {
     @Volatile var applied: Applied? = null
         private set
 
-    fun loudnessOf(songId: Long): Loudness? = measurementOf(songId)?.loudness
+    fun metricsOf(songId: Long): SongMetrics? = measurementOf(songId)?.metrics
+
+    /** Null when the song cannot be overridden, as its file was not identified. */
+    fun overridesOf(songId: Long): Overrides? =
+        files[songId]?.let { overrides[it.fingerprint] ?: Overrides() }
+
+    /** Never touches the metrics, so that the user can always return to those. */
+    fun override(songId: Long, change: (Overrides) -> Overrides) {
+        val fingerprint = files[songId]?.fingerprint ?: return
+        val changed = change(overrides[fingerprint] ?: Overrides())
+        if (changed == Overrides()) overrides.remove(fingerprint) else overrides[fingerprint] = changed
+        _revision.update { it + 1 }
+        scope.launch {
+            database.write {
+                delete("overrides", "fingerprint = ?", arrayOf(fingerprint))
+                if (changed != Overrides()) {
+                    val row = ContentValues().apply {
+                        put("fingerprint", fingerprint)
+                        put("change", changed.change)
+                        put("bpm", changed.bpm)
+                    }
+                    insertOrThrow("overrides", null, row)
+                }
+            }
+        }
+    }
 
     private fun measurementOf(songId: Long) = files[songId]?.let { measurements[it.fingerprint] }
 
-    fun isProcessed(song: Song) = measurementOf(song.id) != null
-
-    fun isMeasured(song: Song) = loudnessOf(song.id) != null
+    /** Whether everything the app can find out about the song is known. */
+    fun isProcessed(song: Song) = measurementOf(song.id)?.let { it.processing >= PROCESSING } == true
 
     /** Whether the song was tried, or could not even be opened. */
     fun isUnreadable(song: Song) =
-        files[song.id] == null || measurementOf(song.id)?.let { it.loudness == null } == true
+        files[song.id] == null || measurementOf(song.id)?.let { it.metrics == null } == true
 
     /** Takes the fingerprints of files that are new or have changed. */
     suspend fun identify(songs: List<Song>) = withContext(queue) {
@@ -128,19 +170,23 @@ class LoudnessStore internal constructor(private val context: Context) {
                 }
             }
             files += found
+            _revision.update { it + 1 }
         }
     }
 
-    /** [loudness] is null when the song cannot be read, so that it is not tried again. */
-    suspend fun save(song: Song, loudness: Loudness?) = withContext(queue) {
+    /** [metrics] is null when the song cannot be read, so that it is not tried again. */
+    suspend fun save(song: Song, metrics: SongMetrics?) = withContext(queue) {
         val fingerprint = files[song.id]?.fingerprint ?: return@withContext
         val row = ContentValues().apply {
             put("fingerprint", fingerprint)
-            put("level", loudness?.level)
-            put("peak", loudness?.peak)
+            put("level", metrics?.loudness?.level)
+            put("peak", metrics?.loudness?.peak)
+            put("bpm", metrics?.bpm)
+            put("processing", PROCESSING)
         }
         database.write { insertWithOnConflict("songs", null, row, SQLiteDatabase.CONFLICT_REPLACE) }
-        measurements[fingerprint] = Measurement(loudness)
+        measurements[fingerprint] = Measurement(metrics, PROCESSING)
+        _revision.update { it + 1 }
     }
 
     /**
@@ -174,19 +220,31 @@ class LoudnessStore internal constructor(private val context: Context) {
 
     private fun load() {
         database.readableDatabase.run {
+            rawQuery("SELECT fingerprint, change, bpm FROM overrides", null).use {
+                while (it.moveToNext()) {
+                    overrides[it.getString(0)] = Overrides(it.floatOrNull(1), it.floatOrNull(2))
+                }
+            }
             rawQuery("SELECT id, size, modified, fingerprint FROM files", null).use {
                 while (it.moveToNext()) {
                     files[it.getLong(0)] = KnownFile(it.getLong(1), it.getLong(2), it.getString(3))
                 }
             }
-            rawQuery("SELECT fingerprint, level, peak FROM songs", null).use {
+            rawQuery("SELECT fingerprint, level, peak, bpm, processing FROM songs", null).use {
                 while (it.moveToNext()) {
-                    val loudness = if (it.isNull(1)) null else Loudness(it.getFloat(1), it.getFloat(2))
-                    measurements[it.getString(0)] = Measurement(loudness)
+                    val metrics = if (it.isNull(1)) {
+                        null
+                    } else {
+                        SongMetrics(Loudness(it.getFloat(1), it.getFloat(2)), it.floatOrNull(3))
+                    }
+                    measurements[it.getString(0)] = Measurement(metrics, it.getInt(4))
                 }
             }
         }
+        _revision.update { it + 1 }
     }
+
+    private fun Cursor.floatOrNull(column: Int) = if (isNull(column)) null else getFloat(column)
 
     @VisibleForTesting
     suspend fun forgetEverything() {
@@ -198,22 +256,37 @@ class LoudnessStore internal constructor(private val context: Context) {
             database.write {
                 delete("files", null, null)
                 delete("songs", null, null)
+                delete("overrides", null, null)
             }
             files.clear()
             measurements.clear()
+            overrides.clear()
         }
     }
 
-    private class Database(context: Context) : SQLiteOpenHelper(context, "loudness.db", null, 1) {
+    /** The name is from when there was only the loudness. */
+    private class Database(context: Context, private val onNewProcessing: () -> Unit) :
+        SQLiteOpenHelper(context, "loudness.db", null, 2) {
+
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL(
                 "CREATE TABLE files (id INTEGER PRIMARY KEY, size INTEGER NOT NULL, " +
                     "modified INTEGER NOT NULL, fingerprint TEXT NOT NULL)",
             )
             db.execSQL("CREATE TABLE songs (fingerprint TEXT PRIMARY KEY, level REAL, peak REAL)")
+            addBpmAndOverrides(db)
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            addBpmAndOverrides(db)
+            onNewProcessing()
+        }
+
+        private fun addBpmAndOverrides(db: SQLiteDatabase) {
+            db.execSQL("ALTER TABLE songs ADD COLUMN bpm REAL")
+            db.execSQL("ALTER TABLE songs ADD COLUMN processing INTEGER NOT NULL DEFAULT 1")
+            db.execSQL("CREATE TABLE overrides (fingerprint TEXT PRIMARY KEY, change REAL, bpm REAL)")
+        }
 
         fun write(change: SQLiteDatabase.() -> Unit) = writableDatabase.run {
             beginTransaction()
@@ -227,15 +300,18 @@ class LoudnessStore internal constructor(private val context: Context) {
     }
 
     companion object {
+        /** What songs are processed for: 1 was the loudness only, and 2 added the BPM. */
+        private const val PROCESSING = 2
+
         private const val NORMALIZE = "normalize"
         private const val THROTTLE = "throttle"
         private const val SCANNING = "scanning"
         private const val SCANNED_BEFORE = "scanned_before"
         private const val PART_SIZE = 64 * 1024
-        private var shared: LoudnessStore? = null
+        private var shared: MetricsStore? = null
 
         @Synchronized
-        fun get(context: Context): LoudnessStore =
-            shared ?: LoudnessStore(context.applicationContext).also { shared = it }
+        fun get(context: Context): MetricsStore =
+            shared ?: MetricsStore(context.applicationContext).also { shared = it }
     }
 }

@@ -1,9 +1,11 @@
-package app.musicplayer.loudness
+package app.musicplayer.telemetry
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import app.musicplayer.FakePhone
 import app.musicplayer.Song
 import app.musicplayer.SongRepository
+import app.musicplayer.effects.decibelsToGain
 import app.musicplayer.idleMain
 import app.musicplayer.waitUntil
 import kotlinx.coroutines.MainScope
@@ -24,11 +26,11 @@ import java.util.Collections
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
-class LoudnessScannerTest {
+class SongScannerTest {
 
     private lateinit var phone: FakePhone
-    private lateinit var scanner: LoudnessScanner
-    private lateinit var store: LoudnessStore
+    private lateinit var scanner: SongScanner
+    private lateinit var store: MetricsStore
     private var scope = MainScope()
     private val measured: MutableList<Long> = Collections.synchronizedList(mutableListOf())
 
@@ -36,11 +38,12 @@ class LoudnessScannerTest {
     @Volatile private var endless = emptySet<Long>()
     private val decoding: MutableSet<Long> = Collections.synchronizedSet(mutableSetOf())
     private val loud = Loudness(-10f, 0f)
+    private val metrics = SongMetrics(loud, 128f)
 
     @Before
     fun setUp() {
         phone = FakePhone()
-        store = LoudnessStore(phone.app)
+        store = MetricsStore(phone.app)
         store.setNormalize(true)
         store.setThrottle(false)
         for (id in 1L..3L) phone.mediaStore.add(id, "Song $id")
@@ -56,7 +59,7 @@ class LoudnessScannerTest {
     private fun open() {
         scope.cancel()
         scope = MainScope()
-        scanner = LoudnessScanner(store, scope) { id, checkActive ->
+        scanner = SongScanner(store, scope) { id, checkActive ->
             decoding += id
             try {
                 while (id in endless) {
@@ -69,7 +72,7 @@ class LoudnessScannerTest {
             checkActive()
             measured += id
             if (id == 9L) throw IOException("Broken")
-            loud
+            metrics
         }
     }
 
@@ -89,7 +92,6 @@ class LoudnessScannerTest {
     fun findsUnprocessedSongsWithoutMeasuringThem() {
         check()
         assertEquals(ScanState(checking = false, processed = 0, remaining = 3), state)
-        assertFalse(state.canNormalize)
         assertTrue(state.isNeeded)
         assertEquals(emptyList<Long>(), measured)
         assertEquals(1f, store.gain(1))
@@ -106,7 +108,7 @@ class LoudnessScannerTest {
         phone.mediaStore.add(4, "New")
         check()
         assertEquals(1, state.remaining)
-        assertTrue(state.scannedBefore && state.canNormalize)
+        assertTrue(state.scannedBefore)
         measured.clear()
         scan()
         assertEquals(listOf(4L), measured)
@@ -147,12 +149,27 @@ class LoudnessScannerTest {
         endless = emptySet()
         measured.clear()
         // Reads everything back from storage, as after a restart or an update.
-        store = LoudnessStore(phone.app)
+        store = MetricsStore(phone.app)
         open()
         check()
         waitUntil("the scan ends") { !state.scanning && !state.checking }
         assertEquals(listOf(2L), measured)
         assertEquals(0, state.remaining)
+    }
+
+    @Test
+    fun aSingleSongCanBeProcessedAndProcessedAgain() {
+        check()
+        val song = runBlocking { SongRepository(phone.app).loadSongs() }.first { it.id == 2L }
+        repeat(2) {
+            scanner.processOnly(song)
+            assertEquals(2L, scanner.single.value)
+            waitUntil("the song is processed") { scanner.single.value == null }
+        }
+        assertEquals(listOf(2L, 2L), measured)
+        assertEquals(metrics, store.metricsOf(2))
+        assertEquals(2, state.remaining)
+        assertFalse(state.scanning || state.scannedBefore)
     }
 
     @Test
@@ -174,7 +191,7 @@ class LoudnessScannerTest {
     fun aThrottledScanMeasuresOneSongAtATime() {
         endless = setOf(1, 2, 3)
         store.setThrottle(true)
-        assertTrue(LoudnessStore(phone.app).throttle.value)
+        assertTrue(MetricsStore(phone.app).throttle.value)
         check()
         scanner.start()
         for (remaining in 3 downTo 1) {
@@ -208,17 +225,69 @@ class LoudnessScannerTest {
     }
 
     @Test
+    fun overridesWorkWithoutProcessingAndKeepTheCalculatedValues() {
+        check()
+        store.override(1) { it.copy(change = 3f) }
+        store.override(1) { it.copy(bpm = 90f) }
+        assertEquals(decibelsToGain(3f), store.gain(1))
+        assertEquals(1f, store.gain(2))
+
+        scan()
+        assertEquals(metrics, store.metricsOf(1))
+        assertEquals(Overrides(3f, 90f), store.overridesOf(1))
+        assertEquals(decibelsToGain(3f), store.gain(1))
+
+        // Reads everything back from storage, for a file that was moved.
+        phone.mediaStore.move(1, newId = 20, folder = "Music/Sorted/")
+        store = MetricsStore(phone.app)
+        open()
+        check()
+        assertEquals(Overrides(3f, 90f), store.overridesOf(20))
+        assertEquals(metrics, store.metricsOf(20))
+
+        store.override(20) { Overrides() }
+        assertEquals(loud.gain, store.gain(20))
+        store.setNormalize(false)
+        store.override(20) { it.copy(change = 3f) }
+        assertEquals(1f, store.gain(20))
+    }
+
+    @Test
+    fun songsMeasuredBeforeThereWasABpmKeepTheirLoudnessAndAreProcessedAgain() {
+        check()
+        scan()
+        assertTrue(state.scannedBefore)
+        // Back to how the storage was before.
+        SQLiteDatabase.openDatabase(phone.app.getDatabasePath("loudness.db").path, null, 0).use {
+            it.execSQL("ALTER TABLE songs DROP COLUMN bpm")
+            it.execSQL("ALTER TABLE songs DROP COLUMN processing")
+            it.execSQL("DROP TABLE overrides")
+            it.version = 1
+        }
+        store = MetricsStore(phone.app)
+        open()
+        check()
+        assertEquals(SongMetrics(loud, null), store.metricsOf(1))
+        assertEquals(loud.gain, store.gain(1))
+        assertEquals(3, state.remaining)
+        assertFalse(state.scannedBefore)
+        scan()
+        assertEquals(metrics, store.metricsOf(1))
+        assertEquals(0, state.remaining)
+    }
+
+    @Test
     fun normalizationIsOffUntilSwitchedOnAndIsRemembered() {
         phone.app.getSharedPreferences("loudness", Context.MODE_PRIVATE).edit().clear().commit()
-        assertFalse(LoudnessStore(phone.app).normalize.value)
+        assertFalse(MetricsStore(phone.app).normalize.value)
 
         check()
         scan()
         store.setNormalize(false)
         assertEquals(1f, store.gain(1))
-        assertFalse(LoudnessStore(phone.app).normalize.value)
+        assertFalse(MetricsStore(phone.app).normalize.value)
         store.setNormalize(true)
         assertEquals(loud.gain, store.gain(1))
-        assertTrue(LoudnessStore(phone.app).normalize.value)
+        assertTrue(MetricsStore(phone.app).normalize.value)
     }
 }

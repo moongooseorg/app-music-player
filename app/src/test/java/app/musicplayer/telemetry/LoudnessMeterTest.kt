@@ -1,4 +1,4 @@
-package app.musicplayer.loudness
+package app.musicplayer.telemetry
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

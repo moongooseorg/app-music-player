@@ -19,7 +19,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaSessionService
 import app.musicplayer.effects.EffectSettings
 import app.musicplayer.effects.EffectStore
-import app.musicplayer.loudness.LoudnessStore
+import app.musicplayer.telemetry.MetricsStore
 import kotlinx.coroutines.runBlocking
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
@@ -144,8 +144,8 @@ class FakePhone {
     val effects: EffectStore = EffectStore.get(app).apply { change { EffectSettings() } }
     val history: ListeningHistory =
         ListeningHistory.get(app).apply { change { ListeningSessions() } }
-    val loudness: LoudnessStore =
-        LoudnessStore.get(app).apply { runBlocking { forgetEverything() } }
+    val metrics: MetricsStore =
+        MetricsStore.get(app).apply { runBlocking { forgetEverything() } }
     val service: ServiceController<PlaybackService> =
         Robolectric.buildService(PlaybackService::class.java).create()
 

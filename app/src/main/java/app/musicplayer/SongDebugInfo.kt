@@ -14,19 +14,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import app.musicplayer.loudness.Loudness
+import app.musicplayer.telemetry.Loudness
+import app.musicplayer.telemetry.Overrides
+import app.musicplayer.telemetry.SongMetrics
 
 enum class ScanResult(val label: Int) {
+    CHECKING(R.string.checking_songs),
     NOT_SCANNED(R.string.debug_not_scanned),
     UNREADABLE(R.string.debug_unreadable),
     SCANNED(R.string.debug_scanned),
 }
 
-/** Everything that decides the volume of the current [song]. */
-data class SongDebugInfo(
+/** [overrides] is null when the song cannot be overridden, as its file was not identified. */
+data class CurrentMetrics(
     val song: Song,
-    val scan: ScanResult,
-    val loudness: Loudness?,
+    val state: ScanResult,
+    val calculated: SongMetrics?,
+    val overrides: Overrides?,
+    /** Whether this song is being processed by itself. */
+    val processing: Boolean,
+)
+
+/** Everything that decides the volume of the current song. */
+data class SongDebugInfo(
+    val metrics: CurrentMetrics,
     val normalize: Boolean,
     /** In decibels, or null while the player is not processing this song. */
     val applied: Float?,
@@ -49,16 +60,19 @@ fun DebugOutput(info: SongDebugInfo?, unreadable: List<Song>) {
 
 @Composable
 private fun SongValues(info: SongDebugInfo) {
-    Value(R.string.debug_song, info.song.title)
-    Value(R.string.debug_file, info.song.path)
-    Value(R.string.debug_scan, stringResource(info.scan.label))
-    info.loudness?.let {
+    Value(R.string.debug_song, info.metrics.song.title)
+    Value(R.string.debug_file, info.metrics.song.path)
+    Value(R.string.debug_scan, stringResource(info.metrics.state.label))
+    info.metrics.calculated?.loudness?.let {
         Value(R.string.debug_loudness, stringResource(R.string.value_lufs, it.level))
         Value(R.string.debug_target, stringResource(R.string.value_lufs, Loudness.TARGET))
         Value(R.string.debug_peak, decibels(it.peak))
         Value(R.string.debug_wanted, decibels(it.wantedChange))
         Value(R.string.debug_allowed, decibels(it.change))
     }
+    Value(R.string.debug_bpm, bpmText(info.metrics))
+    info.metrics.overrides?.change?.let { Value(R.string.debug_your_volume, decibels(it)) }
+    info.metrics.overrides?.bpm?.let { Value(R.string.debug_your_bpm, stringResource(R.string.value_bpm, it)) }
     Value(R.string.debug_normalize, onOrOff(info.normalize))
     Value(
         R.string.debug_applied,
@@ -67,8 +81,19 @@ private fun SongValues(info: SongDebugInfo) {
     Value(R.string.effects, onOrOff(info.effects))
 }
 
+/** The calculated one. */
 @Composable
-private fun decibels(value: Float) = stringResource(R.string.value_exact_decibels, value)
+fun bpmText(metrics: CurrentMetrics): String {
+    val bpm = metrics.calculated?.bpm
+    return when {
+        bpm != null -> stringResource(R.string.value_bpm, bpm)
+        metrics.state == ScanResult.SCANNED -> stringResource(R.string.no_clear_bpm)
+        else -> stringResource(metrics.state.label)
+    }
+}
+
+@Composable
+fun decibels(value: Float) = stringResource(R.string.value_exact_decibels, value)
 
 @Composable
 private fun onOrOff(on: Boolean) = stringResource(if (on) R.string.value_on else R.string.value_off)

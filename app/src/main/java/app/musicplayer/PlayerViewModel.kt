@@ -15,10 +15,12 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import app.musicplayer.effects.EffectSettings
 import app.musicplayer.effects.EffectStore
-import app.musicplayer.loudness.LoudnessScanner
-import app.musicplayer.loudness.LoudnessStore
-import app.musicplayer.loudness.ScanState
-import app.musicplayer.loudness.SongDecoder
+import app.musicplayer.effects.SpeedAndPitch
+import app.musicplayer.telemetry.SongScanner
+import app.musicplayer.telemetry.MetricsStore
+import app.musicplayer.telemetry.Overrides
+import app.musicplayer.telemetry.ScanState
+import app.musicplayer.telemetry.SongDecoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -63,12 +65,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     val effects: StateFlow<EffectSettings> = effectStore.settings
 
-    private val loudnessStore = LoudnessStore.get(application)
-    private val scanner = LoudnessScanner(loudnessStore, viewModelScope) { songId, checkActive ->
+    private val metricsStore = MetricsStore.get(application)
+    private val scanner = SongScanner(metricsStore, viewModelScope) { songId, checkActive ->
         SongDecoder(application).measure(songId, checkActive)
     }
-    val normalize: StateFlow<Boolean> = loudnessStore.normalize
-    val throttleScan: StateFlow<Boolean> = loudnessStore.throttle
+    val normalize: StateFlow<Boolean> = metricsStore.normalize
+    val throttleScan: StateFlow<Boolean> = metricsStore.throttle
     val scan: StateFlow<ScanState> = scanner.state
 
     /** Null until the library has been read. */
@@ -321,6 +323,38 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     /** Heard right away, as the playback service follows the same settings. */
     fun changeEffects(change: (EffectSettings) -> EffectSettings) = effectStore.change(change)
 
+    private val currentSong = combine(_songs, _player.map { it.songId }.distinctUntilChanged()) { songs, id ->
+        songs?.find { it.id == id }
+    }
+
+    /** What is known about the current song. Null when nothing is playing. */
+    val currentMetrics: StateFlow<CurrentMetrics?> = combine(
+        currentSong,
+        metricsStore.revision,
+        scan.map { it.checking }.distinctUntilChanged(),
+        scanner.single,
+    ) { song, _, _, _ ->
+        song?.let(::readMetrics)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private fun readMetrics(song: Song) = CurrentMetrics(
+        song = song,
+        state = when {
+            scan.value.checking && metricsStore.overridesOf(song.id) == null -> ScanResult.CHECKING
+            metricsStore.isUnreadable(song) -> ScanResult.UNREADABLE
+            metricsStore.isProcessed(song) -> ScanResult.SCANNED
+            else -> ScanResult.NOT_SCANNED
+        },
+        calculated = metricsStore.metricsOf(song.id),
+        overrides = metricsStore.overridesOf(song.id),
+        processing = scanner.single.value == song.id,
+    )
+
+    fun override(song: Song, change: (Overrides) -> Overrides) = metricsStore.override(song.id, change)
+
+    /** How fast the current song is heard, compared to how fast it is. */
+    fun playbackSpeed(): Float = SpeedAndPitch.playbackParameters(effects.value).speed
+
     /** Kept up to date only while it is on screen. Null when nothing is playing. */
     val debugInfo: StateFlow<SongDebugInfo?> = flow {
         while (true) {
@@ -332,24 +366,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun readDebugInfo(): SongDebugInfo? {
         val song = _songs.value?.find { it.id == _player.value.songId } ?: return null
         return SongDebugInfo(
-            song = song,
-            scan = when {
-                loudnessStore.isMeasured(song) -> ScanResult.SCANNED
-                loudnessStore.isUnreadable(song) -> ScanResult.UNREADABLE
-                else -> ScanResult.NOT_SCANNED
-            },
-            loudness = loudnessStore.loudnessOf(song.id),
+            metrics = readMetrics(song),
             normalize = normalize.value,
-            applied = loudnessStore.applied?.takeIf { it.songId == song.id }?.change,
+            applied = metricsStore.applied?.takeIf { it.songId == song.id }?.change,
             effects = effects.value.enabled,
         )
     }
 
-    fun setNormalize(on: Boolean) = loudnessStore.setNormalize(on)
+    fun setNormalize(on: Boolean) = metricsStore.setNormalize(on)
 
-    fun setThrottleScan(on: Boolean) = loudnessStore.setThrottle(on)
+    fun setThrottleScan(on: Boolean) = metricsStore.setThrottle(on)
 
     fun startScan() = scanner.start()
+
+    fun processOnly(song: Song) = scanner.processOnly(song)
 
     fun stopScan() = scanner.stop()
 

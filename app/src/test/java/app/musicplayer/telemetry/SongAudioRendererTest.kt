@@ -1,4 +1,4 @@
-package app.musicplayer.loudness
+package app.musicplayer.telemetry
 
 import android.net.Uri
 import androidx.media3.common.MediaItem

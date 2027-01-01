@@ -31,25 +31,26 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import app.musicplayer.loudness.ScanState
+import app.musicplayer.telemetry.ScanState
 
 @Composable
 fun SettingsScreen(
     normalize: Boolean,
     throttleScan: Boolean,
     scan: ScanState,
+    canAdjust: Boolean,
     debugInfo: @Composable () -> SongDebugInfo?,
     onNormalize: (Boolean) -> Unit,
     onThrottleScan: (Boolean) -> Unit,
     onStartScan: () -> Unit,
     onStopScan: () -> Unit,
+    onAdjust: () -> Unit,
     onClose: () -> Unit,
 ) {
     BackHandler(onBack = onClose)
@@ -72,8 +73,11 @@ fun SettingsScreen(
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 SwitchRow(R.string.throttle_scan, throttleScan, onThrottleScan, hint = R.string.throttle_scan_hint)
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                // Cannot be switched on before there is anything to normalize, but can always be switched off.
-                SwitchRow(R.string.normalize, normalize, onNormalize, enabled = normalize || scan.canNormalize)
+                OutlinedButton(onAdjust, Modifier.fillMaxWidth().padding(16.dp), enabled = canAdjust) {
+                    Text(stringResource(R.string.adjust_metrics))
+                }
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                SwitchRow(R.string.normalize, normalize, onNormalize)
             }
             OutlinedButton({ debugging = !debugging }, Modifier.fillMaxWidth().padding(16.dp)) {
                 Text(stringResource(if (debugging) R.string.hide_debug else R.string.show_debug))
@@ -138,16 +142,13 @@ private fun SwitchRow(
     @StringRes label: Int,
     on: Boolean,
     onChange: (Boolean) -> Unit,
-    enabled: Boolean = true,
     @StringRes hint: Int? = null,
 ) {
     ListItem(
-        modifier = Modifier
-            .toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .alpha(if (enabled) 1f else 0.5f),
+        modifier = Modifier.toggleable(on, role = Role.Switch, onValueChange = onChange),
         headlineContent = { Text(stringResource(label)) },
         supportingContent = hint?.let { { Text(stringResource(it)) } },
-        trailingContent = { Switch(checked = on, onCheckedChange = null, enabled = enabled) },
+        trailingContent = { Switch(checked = on, onCheckedChange = null) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
 }

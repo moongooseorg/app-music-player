@@ -7,10 +7,13 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.media.MediaFormat
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
@@ -30,14 +33,16 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.Player
 import androidx.test.core.app.ActivityScenario
 import app.musicplayer.effects.Reverb
-import app.musicplayer.loudness.Loudness
+import app.musicplayer.telemetry.Loudness
+import app.musicplayer.telemetry.Overrides
+import app.musicplayer.telemetry.SongMetrics
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -101,7 +106,7 @@ class MainActivityTest {
     private fun press(label: String) = compose.onNodeWithContentDescription(label).performClick()
 
     private fun openSettings() {
-        press("Menu, there are songs to scan")
+        press("Menu, there are songs to process")
         compose.onNodeWithText("Settings").performClick()
     }
 
@@ -463,35 +468,35 @@ class MainActivityTest {
         // The fake phone can only decode these two songs.
         for (id in 1L..2L) addDecodableSong(id)
         launchWithSongs()
-        waitForButton("Menu, there are songs to scan")
+        waitForButton("Menu, there are songs to process")
         openSettings()
-        compose.onNodeWithText("We can scan each song", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Enable Normalized Volume").assertIsOff().assertIsNotEnabled()
+        compose.onNodeWithText("Your songs can be scanned", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Enable Normalized Volume").assertIsOff().assertIsEnabled()
 
         compose.onNodeWithText("Throttle Scan Speed").assertIsOff().performClick().assertIsOn()
 
-        compose.onNodeWithText("Scan 3 songs").performClick()
-        waitForText("No new songs to scan")
+        compose.onNodeWithText("Process 3 songs").performClick()
+        waitForText("No new songs to process")
         assertEquals(0, compose.onAllNodesWithText("remaining", substring = true).fetchSemanticsNodes().size)
         compose.onNodeWithText("1 song could not be read. Debug info shows which one.").assertIsDisplayed()
         compose.onNodeWithText("Show debug info").performClick()
         waitForText("Music/3.mp3")
-        compose.onNodeWithText("Hide debug info").performClick()
+        compose.onNodeWithText("Hide debug info").performScrollTo().performClick()
         assertEquals(0, count("Music/3.mp3"))
-        compose.onNodeWithText("No new songs to scan").assertIsNotEnabled()
+        compose.onNodeWithText("No new songs to process").assertIsNotEnabled()
         compose.onNodeWithText("Enable Normalized Volume").performClick().assertIsOn()
 
         scenario.moveToState(Lifecycle.State.CREATED)
         addDecodableSong(4)
         phone.mediaStore.add(4, "New Song")
         scenario.moveToState(Lifecycle.State.RESUMED)
-        waitForText("Scan 1 new song")
-        compose.onNodeWithText("1 new song was added since your last scan. Scan again to include it.")
+        waitForText("Process 1 new song")
+        compose.onNodeWithText("1 new song was added since songs were last processed. It has no metrics yet.")
             .assertIsDisplayed()
         press("Back")
         openSettings()
-        compose.onNodeWithText("Scan 1 new song").performClick()
-        waitForText("No new songs to scan")
+        compose.onNodeWithText("Process 1 new song").performClick()
+        waitForText("No new songs to process")
         press("Back")
         waitForButton("Menu")
     }
@@ -508,7 +513,7 @@ class MainActivityTest {
     @Test
     fun debugInfoShowsWhatHappensToTheCurrentSong() {
         launchWithSongs()
-        waitForButton("Menu, there are songs to scan")
+        waitForButton("Menu, there are songs to process")
         openSettings()
         compose.onNodeWithText("Show debug info").performClick()
         waitForText("Nothing playing")
@@ -517,19 +522,85 @@ class MainActivityTest {
         waitUntil("the song is playing") { phone.player.isPlaying && count("Breathe") == 2 }
         openSettings()
         compose.onNodeWithText("Show debug info").performClick()
-        waitForText("Not scanned")
+        waitUntil("the song is unprocessed") { count("Not processed yet") == 2 }
         compose.onNodeWithText("Music/1.mp3").assertIsDisplayed()
 
         val song = Song(1, "Breathe", null, "1.mp3")
-        runBlocking { phone.loudness.save(song, Loudness(level = -26f, peak = -1f)) }
-        phone.loudness.setNormalize(true)
-        phone.loudness.gain(1)
-        waitForText("Scanned")
+        runBlocking { phone.metrics.save(song, SongMetrics(Loudness(level = -26f, peak = -1f), bpm = 128f)) }
+        phone.metrics.setNormalize(true)
+        phone.metrics.gain(1)
+        waitForText("Processed")
         compose.onNodeWithText("-26.0 LUFS").assertIsDisplayed()
         compose.onNodeWithText("+10.0 dB").assertIsDisplayed()
         // Allowed, and applied.
         waitUntil("the change is applied") { count("+7.0 dB") == 2 }
-        compose.onNodeWithText("Hide debug info").performClick()
+        compose.onNodeWithText("Hide debug info").performScrollTo().performClick()
         assertEquals(0, count("Average loudness"))
+    }
+
+    @Test
+    fun onlyThePlayingSongCanBeProcessed() {
+        addDecodableSong(1)
+        launchWithSongs()
+        waitForButton("Menu, there are songs to process")
+        compose.onNodeWithText("Breathe").performClick()
+        waitUntil("the song is playing") { phone.player.isPlaying && count("Breathe") == 2 }
+        openSettings()
+        compose.onNodeWithText("Manually adjust playing song metrics").performScrollTo().performClick()
+        waitForText("Process only this song")
+        compose.onNodeWithText("Process only this song").performClick()
+        waitForText("Process this song again")
+        // The song is silent.
+        assertEquals(1, count("Calculated: No clear BPM"))
+        press("Back")
+        waitForText("Process 2 songs")
+    }
+
+    @Test
+    fun metricsOfThePlayingSongCanBeAdjustedWithoutProcessing() {
+        launchWithSongs()
+        waitForButton("Menu, there are songs to process")
+        openSettings()
+        compose.onNodeWithText("Manually adjust playing song metrics").performScrollTo().assertIsNotEnabled()
+        press("Back")
+        compose.onNodeWithText("Breathe").performClick()
+        waitUntil("the song is playing") { phone.player.isPlaying && count("Breathe") == 2 }
+        openSettings()
+        compose.onNodeWithText("Manually adjust playing song metrics").performScrollTo().performClick()
+        waitForText("Breathe")
+        assertEquals(2, count("Calculated: Not processed yet"))
+        val reset = compose.onNodeWithText("Reset all to calculated values")
+        reset.performScrollTo().assertIsNotEnabled()
+
+        val warning = "Boosting the volume too high may cause distortion."
+        val slider = compose.onNodeWithContentDescription("Volume adjustment")
+        slider.performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(-4f) }
+        waitForText("-4.0 dB")
+        assertEquals(0, count(warning))
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(5f) }
+        waitForText("+5.0 dB")
+        compose.onNodeWithText(warning).assertExists()
+
+        val bpm = compose.onNode(hasSetTextAction())
+        bpm.performScrollTo().performTextInput("9")
+        waitForText("Enter a BPM from 20 to 300")
+        assertEquals(Overrides(change = 5f), phone.metrics.overridesOf(1))
+        bpm.performTextReplacement("92,5")
+        waitForText("92.5 BPM")
+        assertEquals(Overrides(change = 5f, bpm = 92.5f), phone.metrics.overridesOf(1))
+
+        compose.onNodeWithText("Reset BPM").performScrollTo().performClick()
+        assertEquals(Overrides(change = 5f), phone.metrics.overridesOf(1))
+        repeat(5) {
+            SystemClock.setCurrentTimeMillis(SystemClock.uptimeMillis() + 500)
+            compose.onNodeWithText("Tap to the beat").performScrollTo().performClick()
+        }
+        waitUntil("the taps count") { phone.metrics.overridesOf(1)?.bpm != null }
+
+        reset.performScrollTo().performClick()
+        assertEquals(Overrides(), phone.metrics.overridesOf(1))
+        reset.assertIsNotEnabled()
+        press("Back")
+        waitForText("Song Telemetry")
     }
 }

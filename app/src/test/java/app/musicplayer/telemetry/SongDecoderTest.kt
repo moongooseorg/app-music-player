@@ -1,4 +1,4 @@
-package app.musicplayer.loudness
+package app.musicplayer.telemetry
 
 import android.content.ContentUris
 import android.media.MediaFormat
@@ -42,7 +42,7 @@ class SongDecoderTest {
     @Test
     fun measuresAWholeSong() {
         addTone(1, level = 0.1)
-        val loudness = SongDecoder(app).measure(1) { }
+        val loudness = SongDecoder(app).measure(1) { }.loudness
         assertEquals(-20f, loudness.level, 0.1f)
         assertEquals(-20f, loudness.peak, 0.1f)
     }
