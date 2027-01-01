@@ -461,13 +461,17 @@ class MainActivityTest {
         waitForButton("Settings, there are songs to scan")
         press("Settings, there are songs to scan")
         compose.onNodeWithText("Measures how loud each song is", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("3 songs have not been scanned yet.").assertIsDisplayed()
         compose.onNodeWithText("Normalize volume").assertIsOff().assertIsNotEnabled()
         compose.onNodeWithText("Scan your songs first to use this.").assertIsDisplayed()
 
         compose.onNodeWithText("Scan 3 songs").performClick()
-        waitForText("All songs have been scanned.")
-        compose.onNodeWithText("Music/3.mp3").assertIsDisplayed()
+        waitForText("No new songs to scan")
+        assertEquals(0, compose.onAllNodesWithText("remaining", substring = true).fetchSemanticsNodes().size)
+        compose.onNodeWithText("1 song could not be read. Debug info shows which one.").assertIsDisplayed()
+        compose.onNodeWithText("Show debug info").performClick()
+        waitForText("Music/3.mp3")
+        compose.onNodeWithText("Hide debug info").performClick()
+        assertEquals(0, count("Music/3.mp3"))
         compose.onNodeWithText("No new songs to scan").assertIsNotEnabled()
         compose.onNodeWithText("Normalize volume").performClick().assertIsOn()
 
@@ -520,6 +524,6 @@ class MainActivityTest {
         // Allowed, and applied.
         waitUntil("the change is applied") { count("+7.0 dB") == 2 }
         compose.onNodeWithText("Hide debug info").performClick()
-        compose.onNodeWithText("3 songs have not been scanned yet.").assertIsDisplayed()
+        assertEquals(0, count("Average loudness"))
     }
 }

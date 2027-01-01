@@ -6,11 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -54,7 +51,14 @@ fun SettingsScreen(
     if (scan.scanning) KeepScreenOn()
     Scaffold(
         topBar = { TitleBar(stringResource(R.string.settings), onClose) },
-        bottomBar = { Output { if (debugging) DebugOutput(debugInfo()) else ScanOutput(scan) } },
+        bottomBar = {
+            if (scan.scanning || debugging) {
+                Output {
+                    if (scan.scanning) ScanProgress(scan)
+                    if (debugging) DebugOutput(debugInfo(), scan.unreadable)
+                }
+            }
+        },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             ScanSection(scan, onStartScan, onStopScan)
@@ -83,6 +87,14 @@ private fun ScanSection(scan: ScanState, onStart: () -> Unit, onStop: () -> Unit
         } else {
             Button(onStart, Modifier.fillMaxWidth(), enabled = scan.isNeeded) { Text(scanLabel(scan)) }
         }
+        if (!scan.scanning && scan.unreadable.isNotEmpty()) {
+            val count = scan.unreadable.size
+            Text(
+                pluralStringResource(R.plurals.unreadable_count, count, count),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -91,7 +103,8 @@ private fun scanLabel(scan: ScanState): String = when {
     scan.isNeeded && scan.scannedBefore ->
         pluralStringResource(R.plurals.scan_new_songs, scan.remaining, scan.remaining)
     scan.isNeeded -> pluralStringResource(R.plurals.scan_songs, scan.remaining, scan.remaining)
-    scan.checking || scan.processed == 0 -> stringResource(R.string.scan)
+    scan.checking -> stringResource(R.string.checking_songs)
+    scan.processed == 0 -> stringResource(R.string.scan)
     else -> stringResource(R.string.no_new_songs)
 }
 
@@ -125,6 +138,7 @@ private fun NormalizeSwitch(on: Boolean, available: Boolean, onChange: (Boolean)
     )
 }
 
+/** The one place at the bottom for everything there is to report, which is hidden otherwise. */
 @Composable
 private fun Output(content: @Composable () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -138,36 +152,13 @@ private fun Output(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ScanOutput(scan: ScanState) {
+private fun ScanProgress(scan: ScanState) {
     val total = scan.processed + scan.remaining
-    when {
-        scan.checking -> {
-            Text(stringResource(R.string.checking_songs))
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
-        scan.scanning -> {
-            Text(stringResource(R.string.scan_progress, scan.processed, scan.remaining))
-            LinearProgressIndicator(
-                progress = { if (total == 0) 1f else scan.processed.toFloat() / total },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        scan.remaining > 0 -> Text(
-            pluralStringResource(R.plurals.songs_unscanned, scan.remaining, scan.remaining),
-        )
-        else -> Text(stringResource(R.string.all_scanned))
-    }
-    if (scan.unreadable.isNotEmpty()) {
-        Text(
-            stringResource(R.string.unreadable_songs),
-            style = MaterialTheme.typography.titleSmall,
-        )
-        LazyColumn(Modifier.heightIn(max = 160.dp)) {
-            items(scan.unreadable, key = Song::id) {
-                Text(it.path, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
+    Text(stringResource(R.string.scan_progress, scan.processed, scan.remaining))
+    LinearProgressIndicator(
+        progress = { if (total == 0) 0f else scan.processed.toFloat() / total },
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /** The phone would otherwise go to sleep during a long scan, which pauses it. */

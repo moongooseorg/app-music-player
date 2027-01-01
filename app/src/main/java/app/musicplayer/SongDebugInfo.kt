@@ -34,32 +34,37 @@ data class SongDebugInfo(
 )
 
 @Composable
-fun DebugOutput(info: SongDebugInfo?) {
-    if (info == null) {
-        Text(stringResource(R.string.nothing_playing))
-        return
-    }
+fun DebugOutput(info: SongDebugInfo?, unreadable: List<Song>) {
     Column(
         Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Value(R.string.debug_song, info.song.title)
-        Value(R.string.debug_file, info.song.path)
-        Value(R.string.debug_scan, stringResource(info.scan.label))
-        info.loudness?.let {
-            Value(R.string.debug_loudness, stringResource(R.string.value_lufs, it.level))
-            Value(R.string.debug_target, stringResource(R.string.value_lufs, Loudness.TARGET))
-            Value(R.string.debug_peak, decibels(it.peak))
-            Value(R.string.debug_wanted, decibels(it.wantedChange))
-            Value(R.string.debug_allowed, decibels(it.change))
+        if (info == null) Text(stringResource(R.string.nothing_playing)) else SongValues(info)
+        if (unreadable.isNotEmpty()) {
+            Text(stringResource(R.string.unreadable_songs), style = MaterialTheme.typography.titleSmall)
+            unreadable.forEach { Text(it.path, style = MaterialTheme.typography.bodySmall) }
         }
-        Value(R.string.normalize, onOrOff(info.normalize))
-        Value(
-            R.string.debug_applied,
-            info.applied?.let { decibels(it) } ?: stringResource(R.string.debug_not_processing),
-        )
-        Value(R.string.effects, onOrOff(info.effects))
     }
+}
+
+@Composable
+private fun SongValues(info: SongDebugInfo) {
+    Value(R.string.debug_song, info.song.title)
+    Value(R.string.debug_file, info.song.path)
+    Value(R.string.debug_scan, stringResource(info.scan.label))
+    info.loudness?.let {
+        Value(R.string.debug_loudness, stringResource(R.string.value_lufs, it.level))
+        Value(R.string.debug_target, stringResource(R.string.value_lufs, Loudness.TARGET))
+        Value(R.string.debug_peak, decibels(it.peak))
+        Value(R.string.debug_wanted, decibels(it.wantedChange))
+        Value(R.string.debug_allowed, decibels(it.change))
+    }
+    Value(R.string.normalize, onOrOff(info.normalize))
+    Value(
+        R.string.debug_applied,
+        info.applied?.let { decibels(it) } ?: stringResource(R.string.debug_not_processing),
+    )
+    Value(R.string.effects, onOrOff(info.effects))
 }
 
 @Composable

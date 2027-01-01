@@ -125,7 +125,6 @@
     <string name="value_exact_decibels">%1$+.1f dB</string>
     <string name="checking_songs">Checking for new songs…</string>
     <string name="scan_progress">%1$d scanned, %2$d remaining</string>
-    <string name="all_scanned">All songs have been scanned.</string>
     <string name="unreadable_songs">Could not be read:</string>
     <plurals name="scan_songs">
         <item quantity="one">Scan %d song</item>
@@ -139,9 +138,9 @@
         <item quantity="one">%d new song was added since your last scan. Scan again to include it.</item>
         <item quantity="other">%d new songs were added since your last scan. Scan again to include them.</item>
     </plurals>
-    <plurals name="songs_unscanned">
-        <item quantity="one">%d song has not been scanned yet.</item>
-        <item quantity="other">%d songs have not been scanned yet.</item>
+    <plurals name="unreadable_count">
+        <item quantity="one">%d song could not be read. Debug info shows which one.</item>
+        <item quantity="other">%d songs could not be read. Debug info shows which ones.</item>
     </plurals>
     <plurals name="song_count">
         <item quantity="one">%d song</item>
