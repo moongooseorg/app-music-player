@@ -59,7 +59,7 @@ private fun SongValues(info: SongDebugInfo) {
         Value(R.string.debug_wanted, decibels(it.wantedChange))
         Value(R.string.debug_allowed, decibels(it.change))
     }
-    Value(R.string.normalize, onOrOff(info.normalize))
+    Value(R.string.debug_normalize, onOrOff(info.normalize))
     Value(
         R.string.debug_applied,
         info.applied?.let { decibels(it) } ?: stringResource(R.string.debug_not_processing),

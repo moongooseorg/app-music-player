@@ -64,6 +64,15 @@ class PlaylistScreensTest {
     private fun tap(text: String) = compose.onNodeWithText(text).performClick()
     private fun button(label: String) = compose.onNodeWithContentDescription(label)
     private fun press(label: String) = button(label).performClick()
+
+    /** The label also tells whether there are songs to scan, which does not matter here. */
+    private fun menuButton() = compose.onNodeWithContentDescription("Menu", substring = true)
+
+    private fun openPlaylists() {
+        menuButton().performClick()
+        tap("Manage playlists")
+    }
+
     private fun goBack() = scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
 
     private fun top(text: String) = compose.onNodeWithText(text).getUnclippedBoundsInRoot().top
@@ -80,8 +89,8 @@ class PlaylistScreensTest {
     }
 
     @Test
-    fun manageButtonIsAtTheTopLeft() {
-        val bounds = button("Manage playlists").getUnclippedBoundsInRoot()
+    fun menuButtonIsAtTheTopLeft() {
+        val bounds = menuButton().getUnclippedBoundsInRoot()
         val screen = compose.onRoot().getUnclippedBoundsInRoot()
         assertTrue(bounds.right < screen.right / 4)
         assertTrue(bounds.bottom < screen.bottom / 4)
@@ -89,7 +98,7 @@ class PlaylistScreensTest {
 
     @Test
     fun playlistsAreListedAlphabeticallyAboveFoldersOnTheOpeningScreenOnly() {
-        press("Manage playlists")
+        openPlaylists()
         see("You have no playlists yet.")
         create("rock")
         press("Back")
@@ -111,7 +120,7 @@ class PlaylistScreensTest {
 
     @Test
     fun fillsAPlaylistWithAFolderAndASearchedSongThenPlaysIt() {
-        press("Manage playlists")
+        openPlaylists()
         create("Mix")
         tap("Add music")
         see("Normal")
@@ -155,7 +164,7 @@ class PlaylistScreensTest {
 
     @Test
     fun itemsCanBeRemovedFromAPlaylist() {
-        press("Manage playlists")
+        openPlaylists()
         create("Mix")
         tap("Add music")
         press("Include Game")
@@ -172,7 +181,7 @@ class PlaylistScreensTest {
 
     @Test
     fun tickedItemsCanBeUntickedAgain() {
-        press("Manage playlists")
+        openPlaylists()
         create("Mix")
         tap("Add music")
         press("Include Game")
@@ -200,7 +209,7 @@ class PlaylistScreensTest {
 
     @Test
     fun backStepsOutOfThePickerOneLevelAtATime() {
-        press("Manage playlists")
+        openPlaylists()
         create("Mix")
         tap("Add music")
         tap("Normal")
@@ -221,7 +230,7 @@ class PlaylistScreensTest {
 
     @Test
     fun namesMustBeFilledInAndUnique() {
-        press("Manage playlists")
+        openPlaylists()
         create("Mix")
         press("Back")
         tap("New playlist")
@@ -242,7 +251,7 @@ class PlaylistScreensTest {
 
     @Test
     fun aPlaylistCanBeRenamed() {
-        press("Manage playlists")
+        openPlaylists()
         create("Mix")
         press("Back")
         press("Rename Mix")
@@ -259,7 +268,7 @@ class PlaylistScreensTest {
 
     @Test
     fun deletingAsksFirst() {
-        press("Manage playlists")
+        openPlaylists()
         create("Mix")
         press("Back")
         press("Delete Mix")
@@ -282,7 +291,7 @@ class PlaylistScreensTest {
             val id = viewModel.createPlaylist("Mix")!!
             viewModel.changePlaylist(id) { it.withSong("Music/deleted.mp3") }
         }
-        press("Manage playlists")
+        openPlaylists()
         see("New playlist")
         tap("Mix")
         see("deleted.mp3")
@@ -293,7 +302,7 @@ class PlaylistScreensTest {
 
     @Test
     fun anEmptyPlaylistSaysSoWhenOpened() {
-        press("Manage playlists")
+        openPlaylists()
         create("Mix")
         press("Back")
         press("Back")

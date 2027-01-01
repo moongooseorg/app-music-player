@@ -100,6 +100,11 @@ class MainActivityTest {
 
     private fun press(label: String) = compose.onNodeWithContentDescription(label).performClick()
 
+    private fun openSettings() {
+        press("Menu, there are songs to scan")
+        compose.onNodeWithText("Settings").performClick()
+    }
+
     private fun answerPermissionRequest(result: Int) = scenario.onActivity { activity ->
         // The system prompt is itself an activity, so it is set aside before checking for others.
         shadowOf(activity).clearNextStartedActivities()
@@ -458,11 +463,10 @@ class MainActivityTest {
         // The fake phone can only decode these two songs.
         for (id in 1L..2L) addDecodableSong(id)
         launchWithSongs()
-        waitForButton("Settings, there are songs to scan")
-        press("Settings, there are songs to scan")
-        compose.onNodeWithText("Measures how loud each song is", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Normalize volume").assertIsOff().assertIsNotEnabled()
-        compose.onNodeWithText("Scan your songs first to use this.").assertIsDisplayed()
+        waitForButton("Menu, there are songs to scan")
+        openSettings()
+        compose.onNodeWithText("We can scan each song", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Enable Normalized Volume").assertIsOff().assertIsNotEnabled()
 
         compose.onNodeWithText("Scan 3 songs").performClick()
         waitForText("No new songs to scan")
@@ -473,7 +477,7 @@ class MainActivityTest {
         compose.onNodeWithText("Hide debug info").performClick()
         assertEquals(0, count("Music/3.mp3"))
         compose.onNodeWithText("No new songs to scan").assertIsNotEnabled()
-        compose.onNodeWithText("Normalize volume").performClick().assertIsOn()
+        compose.onNodeWithText("Enable Normalized Volume").performClick().assertIsOn()
 
         scenario.moveToState(Lifecycle.State.CREATED)
         addDecodableSong(4)
@@ -483,11 +487,11 @@ class MainActivityTest {
         compose.onNodeWithText("1 new song was added since your last scan. Scan again to include it.")
             .assertIsDisplayed()
         press("Back")
-        press("Settings, there are songs to scan")
+        openSettings()
         compose.onNodeWithText("Scan 1 new song").performClick()
         waitForText("No new songs to scan")
         press("Back")
-        waitForButton("Settings")
+        waitForButton("Menu")
     }
 
     private fun addDecodableSong(id: Long) {
@@ -502,14 +506,14 @@ class MainActivityTest {
     @Test
     fun debugInfoShowsWhatHappensToTheCurrentSong() {
         launchWithSongs()
-        waitForButton("Settings, there are songs to scan")
-        press("Settings, there are songs to scan")
+        waitForButton("Menu, there are songs to scan")
+        openSettings()
         compose.onNodeWithText("Show debug info").performClick()
         waitForText("Nothing playing")
         press("Back")
         compose.onNodeWithText("Breathe").performClick()
         waitUntil("the song is playing") { phone.player.isPlaying && count("Breathe") == 2 }
-        press("Settings, there are songs to scan")
+        openSettings()
         compose.onNodeWithText("Show debug info").performClick()
         waitForText("Not scanned")
         compose.onNodeWithText("Music/1.mp3").assertIsDisplayed()

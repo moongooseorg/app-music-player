@@ -131,13 +131,11 @@ private fun NewSongsNotice(count: Int) {
 @Composable
 private fun NormalizeSwitch(on: Boolean, available: Boolean, onChange: (Boolean) -> Unit) {
     val enabled = on || available
-    val hint = if (enabled) R.string.normalize_hint else R.string.normalize_needs_scan
     ListItem(
         modifier = Modifier
             .toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .alpha(if (enabled) 1f else 0.5f),
         headlineContent = { Text(stringResource(R.string.normalize)) },
-        supportingContent = { Text(stringResource(hint)) },
         trailingContent = { Switch(checked = on, onCheckedChange = null, enabled = enabled) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
