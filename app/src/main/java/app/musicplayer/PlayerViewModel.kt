@@ -139,7 +139,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _songs.value = songs
             location.update {
                 it?.copy(folder = nearestFolderWithSongs(songs, it.folder))
-                    ?: Location(homeFolder(songs))
+                    ?: Location(homeFolder(songs), playlistStore.openId)
             }
         }
     }
@@ -151,6 +151,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun openFolder(path: FolderPath) {
         _songToReveal.value = null
         location.value = Location(path)
+        playlistStore.openId = null
     }
 
     /** Leaves any search or playlist for the folder that the current song is in. */
@@ -168,6 +169,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun openPlaylist(id: String) {
         _songToReveal.value = null
         location.update { it?.copy(playlistId = id) }
+        playlistStore.openId = id
     }
 
     /** Returns the new playlist's id, or null when the playlists are still being read. */

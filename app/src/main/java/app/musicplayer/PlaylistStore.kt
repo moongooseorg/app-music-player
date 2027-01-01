@@ -2,6 +2,7 @@ package app.musicplayer
 
 import android.content.Context
 import android.util.AtomicFile
+import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -19,6 +20,12 @@ class PlaylistStore(context: Context) {
 
     private val location = File(context.filesDir, "playlists.json")
     private val file = AtomicFile(location)
+    private val preferences = context.getSharedPreferences("playlists", Context.MODE_PRIVATE)
+
+    /** The playlist that was open when the app was last used, which may have been deleted since. */
+    var openId: String?
+        get() = preferences.getString(OPEN_ID, null)
+        set(id) = preferences.edit { putString(OPEN_ID, id) }
 
     suspend fun load(): List<Playlist> = withContext(queue) {
         try {
@@ -49,6 +56,8 @@ class PlaylistStore(context: Context) {
     }
 
     private companion object {
+        const val OPEN_ID = "open"
+
         /** Shared, and one at a time, so that a load always sees the saves made before it. */
         @OptIn(ExperimentalCoroutinesApi::class)
         val queue = Dispatchers.IO.limitedParallelism(1)

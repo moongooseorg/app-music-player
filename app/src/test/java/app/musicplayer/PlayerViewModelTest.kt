@@ -477,13 +477,53 @@ class PlayerViewModelTest {
         loadFolders()
         createMix()
         val saved = viewModel.playlists.value
+        reopenApp()
+        assertNull(viewModel.playlists.value)
+        assertNull(viewModel.createPlaylist("Too early"))
+        waitUntil("the playlists are back") { viewModel.playlists.value == saved }
+    }
+
+    private fun reopenApp() {
         store.clear()
         viewModel = ViewModelProvider(
             store,
             ViewModelProvider.AndroidViewModelFactory(phone.app),
         )[PlayerViewModel::class.java]
-        assertNull(viewModel.playlists.value)
-        assertNull(viewModel.createPlaylist("Too early"))
-        waitUntil("the playlists are back") { viewModel.playlists.value == saved }
+    }
+
+    private fun reopenAppAndLoad() {
+        reopenApp()
+        viewModel.loadSongs()
+        waitUntil("the library is loaded") { viewModel.openFolder.value != null }
+    }
+
+    @Test
+    fun reopeningTheAppReturnsToTheOpenPlaylist() {
+        loadFolders()
+        val id = createMix()
+        openPlaylist(id)
+        reopenAppAndLoad()
+        assertEquals(id, viewModel.openFolder.value?.playlist?.id)
+        assertEquals(listOf("Music"), viewModel.openFolder.value?.path)
+    }
+
+    @Test
+    fun reopeningTheAppAfterLeavingThePlaylistShowsTheMusicFolder() {
+        loadFolders()
+        openPlaylist(createMix())
+        viewModel.openFolder(listOf("Music"))
+        reopenAppAndLoad()
+        assertNull(viewModel.openFolder.value?.playlist)
+    }
+
+    @Test
+    fun reopeningTheAppAfterDeletingTheOpenPlaylistShowsTheMusicFolder() {
+        loadFolders()
+        val id = createMix()
+        openPlaylist(id)
+        viewModel.deletePlaylist(id)
+        reopenAppAndLoad()
+        assertNull(viewModel.openFolder.value?.playlist)
+        assertEquals(listOf("Music"), viewModel.openFolder.value?.path)
     }
 }
