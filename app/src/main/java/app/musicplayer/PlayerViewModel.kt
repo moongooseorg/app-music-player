@@ -189,10 +189,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /** Returns the new playlist's id, or null when the playlists are still being read. */
-    fun createPlaylist(name: String): String? {
+    fun createPlaylist(name: String, songs: List<Song> = emptyList()): String? {
         if (_playlists.value == null) return null
         val id = UUID.randomUUID().toString()
-        changePlaylists { it + Playlist(id, name) }
+        changePlaylists { it + Playlist(id, name, songs.map(Song::path).toSet()) }
         return id
     }
 
@@ -336,6 +336,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     ) { song, _, _, _ ->
         song?.let(::readMetrics)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** The BPM of each song that has one, by the song's id. Null until they have been read. */
+    val bpms: StateFlow<Map<Long, Float>?> = combine(_songs, metricsStore.revision) { songs, _ ->
+        songs?.mapNotNull { song -> metricsStore.bpmOf(song.id)?.let { song.id to it } }?.toMap()
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
     private fun readMetrics(song: Song) = CurrentMetrics(
         song = song,

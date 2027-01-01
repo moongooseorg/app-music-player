@@ -18,6 +18,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
+import app.musicplayer.telemetry.Loudness
+import app.musicplayer.telemetry.SongMetrics
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -295,6 +298,47 @@ class PlaylistScreensTest {
         compose.onNodeWithText("File not found").assertIsDisplayed()
         press("Remove deleted.mp3")
         see("This playlist has no songs.")
+    }
+
+    @Test
+    fun aPlaylistCanBeFilledWithTheSongsOfAFolderInABpmRange() {
+        waitUntil("the songs are identified") { (1L..4L).all { phone.metrics.overridesOf(it) != null } }
+        val numb = Song(2, "Numb", "Linkin Park", "2.mp3")
+        runBlocking { phone.metrics.save(numb, SongMetrics(Loudness(-10f, 0f), bpm = 110.4f)) }
+        phone.metrics.override(1) { it.copy(bpm = 110f) }
+        phone.metrics.override(4) { it.copy(bpm = 150f) }
+        openPlaylists()
+        tap("New BPM playlist")
+        compose.onNodeWithText("Create").assertIsNotEnabled()
+        compose.onNodeWithText("Lowest BPM").performTextInput("120")
+        compose.onNodeWithText("Highest BPM").performTextInput("110")
+        see("The lowest BPM must not be above the highest.")
+        compose.onNodeWithText("Create").assertIsNotEnabled()
+
+        compose.onNodeWithText("Lowest BPM").performTextReplacement("100")
+        see("2 songs match. 1 song in this folder has no BPM.")
+        tap("Normal")
+        // Found in a subfolder. The value the app calculated is rounded.
+        see("1 song matches. 1 song in this folder has no BPM.")
+        see("110.4 BPM")
+        tap("Create")
+        see("Normal 100–110 BPM")
+        see("Numb")
+        assertEquals(0, count("Halo Theme"))
+        press("Back")
+        see("1 song")
+
+        // The same again needs another name.
+        tap("New BPM playlist")
+        compose.onNodeWithText("Lowest BPM").performTextInput("100")
+        compose.onNodeWithText("Highest BPM").performTextInput("110")
+        tap("Normal")
+        see("Another playlist already has this name.")
+        compose.onNodeWithText("Create").assertIsNotEnabled()
+        compose.onNodeWithText("Name").performTextInput("Running")
+        tap("Create")
+        see("Running")
+        see("Numb")
     }
 
     @Test

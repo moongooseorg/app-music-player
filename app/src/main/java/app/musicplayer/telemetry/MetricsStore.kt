@@ -116,6 +116,9 @@ class MetricsStore internal constructor(private val context: Context) {
     fun overridesOf(songId: Long): Overrides? =
         files[songId]?.let { overrides[it.fingerprint] ?: Overrides() }
 
+    /** What the user says it is, or else what was calculated. */
+    fun bpmOf(songId: Long): Float? = overridesOf(songId)?.bpm ?: metricsOf(songId)?.bpm
+
     /** Never touches the metrics, so that the user can always return to those. */
     fun override(songId: Long, change: (Overrides) -> Overrides) {
         val fingerprint = files[songId]?.fingerprint ?: return
