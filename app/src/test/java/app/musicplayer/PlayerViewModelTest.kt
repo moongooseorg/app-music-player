@@ -3,6 +3,8 @@ package app.musicplayer
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.media3.common.Player
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -477,9 +480,16 @@ class PlayerViewModelTest {
         loadFolders()
         createMix()
         val saved = viewModel.playlists.value
-        reopenApp()
-        assertNull(viewModel.playlists.value)
-        assertNull(viewModel.createPlaylist("Too early"))
+        // Loading may otherwise be done before the next line runs.
+        val mayLoad = CountDownLatch(1)
+        CoroutineScope(PlaylistStore.queue).launch { mayLoad.await() }
+        try {
+            reopenApp()
+            assertNull(viewModel.playlists.value)
+            assertNull(viewModel.createPlaylist("Too early"))
+        } finally {
+            mayLoad.countDown()
+        }
         waitUntil("the playlists are back") { viewModel.playlists.value == saved }
     }
 

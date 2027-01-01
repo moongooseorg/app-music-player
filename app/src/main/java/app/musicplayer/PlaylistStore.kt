@@ -2,6 +2,7 @@ package app.musicplayer
 
 import android.content.Context
 import android.util.AtomicFile
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,13 +56,14 @@ class PlaylistStore(context: Context) {
         }
     }
 
-    private companion object {
-        const val OPEN_ID = "open"
+    companion object {
+        private const val OPEN_ID = "open"
 
         /** Shared, and one at a time, so that a load always sees the saves made before it. */
+        @VisibleForTesting
         @OptIn(ExperimentalCoroutinesApi::class)
         val queue = Dispatchers.IO.limitedParallelism(1)
-        val scope = CoroutineScope(SupervisorJob() + queue)
+        private val scope = CoroutineScope(SupervisorJob() + queue)
     }
 }
 
