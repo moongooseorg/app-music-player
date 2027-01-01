@@ -22,6 +22,10 @@ data class ScanState(
     val processed: Int = 0,
     val remaining: Int = 0,
     val unreadable: List<Song> = emptyList(),
+    /** Whether the loudness of any song is known, as there is nothing to normalize before that. */
+    val canNormalize: Boolean = false,
+    /** Whether everything was scanned before, which means that what [remaining] counts is new. */
+    val scannedBefore: Boolean = false,
 ) {
     val isNeeded: Boolean get() = remaining > 0 && !scanning
 }
@@ -105,12 +109,15 @@ class LoudnessScanner(
 
     private fun publish(songs: List<Song>) {
         val remaining = songs.count(::isWaiting)
+        if (songs.isNotEmpty() && remaining == 0) store.scannedBefore = true
         _state.value = ScanState(
             checking = false,
             scanning = store.scanning,
             processed = songs.size - remaining,
             remaining = remaining,
             unreadable = songs.filter(store::isUnreadable),
+            canNormalize = songs.any(store::isMeasured),
+            scannedBefore = store.scannedBefore,
         )
     }
 

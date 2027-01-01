@@ -14,11 +14,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -29,14 +26,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -59,43 +51,68 @@ fun SettingsScreen(
         bottomBar = { ScanOutput(scan) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            ListItem(
-                modifier = Modifier.toggleable(normalize, role = Role.Switch, onValueChange = onNormalize),
-                headlineContent = { Text(stringResource(R.string.normalize)) },
-                supportingContent = { Text(stringResource(R.string.normalize_hint)) },
-                trailingContent = { Switch(checked = normalize, onCheckedChange = null) },
-            )
-            ScanButton(scan, onStartScan, onStopScan)
+            ScanSection(scan, onStartScan, onStopScan)
+            HorizontalDivider()
+            NormalizeSwitch(normalize, scan.canNormalize, onNormalize)
         }
     }
 }
 
 @Composable
-private fun ScanButton(scan: ScanState, onStart: () -> Unit, onStop: () -> Unit) {
-    var explaining by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (scan.scanning) {
-                OutlinedButton(onStop) { Text(stringResource(R.string.stop_scan)) }
-            } else {
-                BadgedBox(badge = { if (scan.isNeeded) Badge() }) {
-                    Button(onStart, enabled = scan.isNeeded) {
-                        Text(stringResource(R.string.calculate_loudness))
-                    }
-                }
-            }
-            IconButton(onClick = { explaining = !explaining }) {
-                Icon(painterResource(R.drawable.ic_info), stringResource(R.string.about_loudness))
-            }
-        }
-        if (explaining) {
-            Text(
-                stringResource(R.string.loudness_explanation),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+private fun ScanSection(scan: ScanState, onStart: () -> Unit, onStop: () -> Unit) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.scan_title), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(R.string.scan_explanation),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (scan.isNeeded && scan.scannedBefore) NewSongsNotice(scan.remaining)
+        if (scan.scanning) {
+            OutlinedButton(onStop, Modifier.fillMaxWidth()) { Text(stringResource(R.string.stop_scan)) }
+        } else {
+            Button(onStart, Modifier.fillMaxWidth(), enabled = scan.isNeeded) { Text(scanLabel(scan)) }
         }
     }
+}
+
+@Composable
+private fun scanLabel(scan: ScanState): String = when {
+    scan.isNeeded && scan.scannedBefore ->
+        pluralStringResource(R.plurals.scan_new_songs, scan.remaining, scan.remaining)
+    scan.isNeeded -> pluralStringResource(R.plurals.scan_songs, scan.remaining, scan.remaining)
+    scan.checking || scan.processed == 0 -> stringResource(R.string.scan)
+    else -> stringResource(R.string.no_new_songs)
+}
+
+@Composable
+private fun NewSongsNotice(count: Int) {
+    Surface(
+        Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Text(
+            pluralStringResource(R.plurals.new_songs_found, count, count),
+            Modifier.padding(12.dp),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+/** Cannot be switched on before there is anything to normalize, but can always be switched off. */
+@Composable
+private fun NormalizeSwitch(on: Boolean, available: Boolean, onChange: (Boolean) -> Unit) {
+    val enabled = on || available
+    val hint = if (enabled) R.string.normalize_hint else R.string.normalize_needs_scan
+    ListItem(
+        modifier = Modifier
+            .toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .alpha(if (enabled) 1f else 0.5f),
+        headlineContent = { Text(stringResource(R.string.normalize)) },
+        supportingContent = { Text(stringResource(hint)) },
+        trailingContent = { Switch(checked = on, onCheckedChange = null, enabled = enabled) },
+    )
 }
 
 @Composable
@@ -119,9 +136,9 @@ private fun ScanOutput(scan: ScanState) {
                     )
                 }
                 scan.remaining > 0 -> Text(
-                    pluralStringResource(R.plurals.songs_to_process, scan.remaining, scan.remaining),
+                    pluralStringResource(R.plurals.songs_unscanned, scan.remaining, scan.remaining),
                 )
-                else -> Text(stringResource(R.string.all_processed))
+                else -> Text(stringResource(R.string.all_scanned))
             }
             if (scan.unreadable.isNotEmpty()) {
                 Text(

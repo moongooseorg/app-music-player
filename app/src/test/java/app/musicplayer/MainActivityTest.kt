@@ -1,10 +1,13 @@
 package app.musicplayer
 
 import android.Manifest
+import android.content.ContentUris
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.media.MediaFormat
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
@@ -46,6 +49,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowMediaExtractor
+import org.robolectric.shadows.util.DataSource
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w400dp-h800dp")
@@ -447,23 +452,44 @@ class MainActivityTest {
     }
 
     @Test
-    fun settingsShowWhetherAScanIsNeededAndRunIt() {
+    fun settingsGuideThroughScanningAndNormalizing() {
+        // The fake phone can only decode these two songs.
+        for (id in 1L..2L) addDecodableSong(id)
         launchWithSongs()
-        waitForButton("Settings, some songs have no loudness value yet")
-        press("Settings, some songs have no loudness value yet")
-        compose.onNodeWithText("3 songs have not been processed yet.").assertIsDisplayed()
-        press("About calculating loudness")
+        waitForButton("Settings, there are songs to scan")
+        press("Settings, there are songs to scan")
         compose.onNodeWithText("Measures how loud each song is", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("3 songs have not been scanned yet.").assertIsDisplayed()
+        compose.onNodeWithText("Normalize volume").assertIsOff().assertIsNotEnabled()
+        compose.onNodeWithText("Scan your songs first to use this.").assertIsDisplayed()
 
-        // The fake phone has no decoders for these files.
-        compose.onNodeWithText("Calculate loudness").performClick()
-        waitForText("All songs have been processed.")
-        waitForText("Could not be read:")
-        compose.onNodeWithText("Music/1.mp3").assertIsDisplayed()
-        compose.onNodeWithText("Calculate loudness").assertIsNotEnabled()
+        compose.onNodeWithText("Scan 3 songs").performClick()
+        waitForText("All songs have been scanned.")
+        compose.onNodeWithText("Music/3.mp3").assertIsDisplayed()
+        compose.onNodeWithText("No new songs to scan").assertIsNotEnabled()
+        compose.onNodeWithText("Normalize volume").performClick().assertIsOn()
 
-        compose.onNodeWithText("Normalize volume").assertIsOff().performClick().assertIsOn()
+        scenario.moveToState(Lifecycle.State.CREATED)
+        addDecodableSong(4)
+        phone.mediaStore.add(4, "New Song")
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        waitForText("Scan 1 new song")
+        compose.onNodeWithText("1 new song was added since your last scan. Scan again to include it.")
+            .assertIsDisplayed()
+        press("Back")
+        press("Settings, there are songs to scan")
+        compose.onNodeWithText("Scan 1 new song").performClick()
+        waitForText("No new songs to scan")
         press("Back")
         waitForButton("Settings")
+    }
+
+    private fun addDecodableSong(id: Long) {
+        val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+        ShadowMediaExtractor.addTrack(
+            DataSource.toDataSource(phone.app, uri, null),
+            MediaFormat.createAudioFormat("audio/raw", 48_000, 2),
+            ByteArray(48_000 * 4),
+        )
     }
 }

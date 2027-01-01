@@ -96,20 +96,34 @@
     <string name="value_right">Right %1$d%%</string>
     <string name="value_centre">Centre</string>
     <string name="settings">Settings</string>
-    <string name="settings_scan_needed">Settings, some songs have no loudness value yet</string>
+    <string name="settings_scan_needed">Settings, there are songs to scan</string>
+    <string name="scan_title">Song volume scan</string>
+    <string name="scan_explanation">Measures how loud each song is, so that they can all play at a similar volume. Your music files are not changed. After the first scan, only new songs need scanning.</string>
+    <string name="scan">Scan songs</string>
+    <string name="no_new_songs">No new songs to scan</string>
+    <string name="stop_scan">Stop scanning</string>
     <string name="normalize">Normalize volume</string>
-    <string name="normalize_hint">Plays all songs at a similar volume. Songs that have not been processed play at their original volume.</string>
-    <string name="calculate_loudness">Calculate loudness</string>
-    <string name="stop_scan">Stop</string>
-    <string name="about_loudness">About calculating loudness</string>
-    <string name="loudness_explanation">Measures how loud each song is, so that they all play at a similar volume. Your music files are not changed. Only new songs are scanned next time.</string>
+    <string name="normalize_hint">Plays all scanned songs at a similar volume. Other songs play at their original volume.</string>
+    <string name="normalize_needs_scan">Scan your songs first to use this.</string>
     <string name="checking_songs">Checking for new songs…</string>
-    <string name="scan_progress">%1$d processed, %2$d remaining</string>
-    <string name="all_processed">All songs have been processed.</string>
+    <string name="scan_progress">%1$d scanned, %2$d remaining</string>
+    <string name="all_scanned">All songs have been scanned.</string>
     <string name="unreadable_songs">Could not be read:</string>
-    <plurals name="songs_to_process">
-        <item quantity="one">%d song has not been processed yet.</item>
-        <item quantity="other">%d songs have not been processed yet.</item>
+    <plurals name="scan_songs">
+        <item quantity="one">Scan %d song</item>
+        <item quantity="other">Scan %d songs</item>
+    </plurals>
+    <plurals name="scan_new_songs">
+        <item quantity="one">Scan %d new song</item>
+        <item quantity="other">Scan %d new songs</item>
+    </plurals>
+    <plurals name="new_songs_found">
+        <item quantity="one">%d new song was added since your last scan. Scan again to include it.</item>
+        <item quantity="other">%d new songs were added since your last scan. Scan again to include them.</item>
+    </plurals>
+    <plurals name="songs_unscanned">
+        <item quantity="one">%d song has not been scanned yet.</item>
+        <item quantity="other">%d songs have not been scanned yet.</item>
     </plurals>
     <plurals name="song_count">
         <item quantity="one">%d song</item>

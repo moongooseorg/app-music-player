@@ -168,7 +168,9 @@ fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifi
         value = query,
         onValueChange = onQueryChange,
         modifier = modifier.fillMaxWidth(),
-        placeholder = { Text(stringResource(R.string.search_hint)) },
+        placeholder = {
+            Text(stringResource(R.string.search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
         singleLine = true,
         trailingIcon = {
             if (query.isNotEmpty()) {

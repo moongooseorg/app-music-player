@@ -55,6 +55,11 @@ class LoudnessStore internal constructor(private val context: Context) {
         get() = preferences.getBoolean(SCANNING, false)
         set(value) = preferences.edit { putBoolean(SCANNING, value) }
 
+    /** Whether there was ever a time when no songs were left to scan. */
+    var scannedBefore: Boolean
+        get() = preferences.getBoolean(SCANNED_BEFORE, false)
+        set(value) = preferences.edit { putBoolean(SCANNED_BEFORE, value) }
+
     init {
         // Everything else in the queue waits for this.
         CoroutineScope(SupervisorJob() + queue).launch { load() }
@@ -74,6 +79,8 @@ class LoudnessStore internal constructor(private val context: Context) {
     private fun measurementOf(songId: Long) = files[songId]?.let { measurements[it.fingerprint] }
 
     fun isProcessed(song: Song) = measurementOf(song.id) != null
+
+    fun isMeasured(song: Song) = measurementOf(song.id)?.loudness != null
 
     /** Whether the song was tried, or could not even be opened. */
     fun isUnreadable(song: Song) =
@@ -167,6 +174,7 @@ class LoudnessStore internal constructor(private val context: Context) {
     suspend fun forgetEverything() {
         setNormalize(false)
         scanning = false
+        scannedBefore = false
         withContext(queue) {
             database.write {
                 delete("files", null, null)
@@ -202,6 +210,7 @@ class LoudnessStore internal constructor(private val context: Context) {
     companion object {
         private const val NORMALIZE = "normalize"
         private const val SCANNING = "scanning"
+        private const val SCANNED_BEFORE = "scanned_before"
         private const val PART_SIZE = 64 * 1024
         private var shared: LoudnessStore? = null
 

@@ -80,6 +80,7 @@ class LoudnessScannerTest {
     fun findsUnprocessedSongsWithoutMeasuringThem() {
         check()
         assertEquals(ScanState(checking = false, processed = 0, remaining = 3), state)
+        assertFalse(state.canNormalize)
         assertTrue(state.isNeeded)
         assertEquals(emptyList<Long>(), measured)
         assertEquals(1f, store.gain(1))
@@ -96,6 +97,7 @@ class LoudnessScannerTest {
         phone.mediaStore.add(4, "New")
         check()
         assertEquals(1, state.remaining)
+        assertTrue(state.scannedBefore && state.canNormalize)
         measured.clear()
         scan()
         assertEquals(listOf(4L), measured)
@@ -155,6 +157,7 @@ class LoudnessScannerTest {
         check()
         assertFalse(state.scanning)
         assertTrue(state.isNeeded)
+        assertFalse(state.scannedBefore)
         assertEquals(emptyList<Long>(), measured)
     }
 
