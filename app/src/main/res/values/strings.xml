@@ -97,7 +97,6 @@
     <string name="value_centre">Centre</string>
     <string name="settings">Settings</string>
     <string name="menu">Menu</string>
-    <string name="menu_scan_needed">Menu, there are songs to process</string>
     <string name="scan_title">Song Telemetry</string>
     <string name="scan_explanation">Your songs can be scanned to provide intelligent metrics for use in app features. This is a one time process but processing takes a long time. Any result can be manually overridden by playing a song and coming here.</string>
     <string name="scan">Process songs</string>

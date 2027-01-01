@@ -19,8 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -63,7 +61,6 @@ fun PlayerScreen(
     val songs by viewModel.songs.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
-    val scan by viewModel.scan.collectAsStateWithLifecycle()
     val player by viewModel.player.collectAsStateWithLifecycle()
 
     val folder by viewModel.openFolder.collectAsStateWithLifecycle()
@@ -101,7 +98,7 @@ fun PlayerScreen(
                 Modifier.statusBarsPadding().padding(horizontal = 4.dp).padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MainMenu(scan.isNeeded, onManagePlaylists, onOpenSettings)
+                MainMenu(onManagePlaylists, onOpenSettings)
                 SearchField(query, viewModel::search, Modifier.weight(1f).padding(horizontal = 4.dp))
             }
         },
@@ -154,17 +151,11 @@ fun PlayerScreen(
     }
 }
 
-/** The dots lead to the settings when there are songs to calculate the loudness of. */
 @Composable
-private fun MainMenu(scanNeeded: Boolean, onManagePlaylists: () -> Unit, onOpenSettings: () -> Unit) {
+private fun MainMenu(onManagePlaylists: () -> Unit, onOpenSettings: () -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val label = if (scanNeeded) R.string.menu_scan_needed else R.string.menu
     Box {
-        IconButton(onClick = { open = true }) {
-            BadgedBox(badge = { if (scanNeeded) Badge() }) {
-                Icon(painterResource(R.drawable.ic_menu), stringResource(label))
-            }
-        }
+        ControlButton(R.drawable.ic_menu, R.string.menu) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.manage_playlists)) },
@@ -176,11 +167,7 @@ private fun MainMenu(scanNeeded: Boolean, onManagePlaylists: () -> Unit, onOpenS
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.settings)) },
-                leadingIcon = {
-                    BadgedBox(badge = { if (scanNeeded) Badge() }) {
-                        Icon(painterResource(R.drawable.ic_settings), null)
-                    }
-                },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_settings), null) },
                 onClick = {
                     open = false
                     onOpenSettings()

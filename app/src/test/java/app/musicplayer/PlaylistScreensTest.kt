@@ -65,11 +65,8 @@ class PlaylistScreensTest {
     private fun button(label: String) = compose.onNodeWithContentDescription(label)
     private fun press(label: String) = button(label).performClick()
 
-    /** The label also tells whether there are songs to scan, which does not matter here. */
-    private fun menuButton() = compose.onNodeWithContentDescription("Menu", substring = true)
-
     private fun openPlaylists() {
-        menuButton().performClick()
+        press("Menu")
         tap("Manage playlists")
     }
 
@@ -90,7 +87,7 @@ class PlaylistScreensTest {
 
     @Test
     fun menuButtonIsAtTheTopLeft() {
-        val bounds = menuButton().getUnclippedBoundsInRoot()
+        val bounds = button("Menu").getUnclippedBoundsInRoot()
         val screen = compose.onRoot().getUnclippedBoundsInRoot()
         assertTrue(bounds.right < screen.right / 4)
         assertTrue(bounds.bottom < screen.bottom / 4)

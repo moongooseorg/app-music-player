@@ -106,7 +106,7 @@ class MainActivityTest {
     private fun press(label: String) = compose.onNodeWithContentDescription(label).performClick()
 
     private fun openSettings() {
-        press("Menu, there are songs to process")
+        press("Menu")
         compose.onNodeWithText("Settings").performClick()
     }
 
@@ -468,13 +468,14 @@ class MainActivityTest {
         // The fake phone can only decode these two songs.
         for (id in 1L..2L) addDecodableSong(id)
         launchWithSongs()
-        waitForButton("Menu, there are songs to process")
+        waitForButton("Menu")
         openSettings()
         compose.onNodeWithText("Your songs can be scanned", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Enable Normalized Volume").assertIsOff().assertIsEnabled()
 
         compose.onNodeWithText("Throttle Scan Speed").assertIsOff().performClick().assertIsOn()
 
+        waitForText("Process 3 songs")
         compose.onNodeWithText("Process 3 songs").performClick()
         waitForText("No new songs to process")
         assertEquals(0, compose.onAllNodesWithText("remaining", substring = true).fetchSemanticsNodes().size)
@@ -495,6 +496,7 @@ class MainActivityTest {
             .assertIsDisplayed()
         press("Back")
         openSettings()
+        waitForText("Process 1 new song")
         compose.onNodeWithText("Process 1 new song").performClick()
         waitForText("No new songs to process")
         press("Back")
@@ -513,7 +515,7 @@ class MainActivityTest {
     @Test
     fun debugInfoShowsWhatHappensToTheCurrentSong() {
         launchWithSongs()
-        waitForButton("Menu, there are songs to process")
+        waitForButton("Menu")
         openSettings()
         compose.onNodeWithText("Show debug info").performClick()
         waitForText("Nothing playing")
@@ -542,7 +544,7 @@ class MainActivityTest {
     fun onlyThePlayingSongCanBeProcessed() {
         addDecodableSong(1)
         launchWithSongs()
-        waitForButton("Menu, there are songs to process")
+        waitForButton("Menu")
         compose.onNodeWithText("Breathe").performClick()
         waitUntil("the song is playing") { phone.player.isPlaying && count("Breathe") == 2 }
         openSettings()
@@ -559,7 +561,7 @@ class MainActivityTest {
     @Test
     fun metricsOfThePlayingSongCanBeAdjustedWithoutProcessing() {
         launchWithSongs()
-        waitForButton("Menu, there are songs to process")
+        waitForButton("Menu")
         openSettings()
         compose.onNodeWithText("Manually adjust playing song metrics").performScrollTo().assertIsNotEnabled()
         press("Back")
