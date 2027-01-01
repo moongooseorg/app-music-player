@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
-import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sin
 
@@ -61,18 +60,16 @@ class LoudnessMeterTest {
 
     @Test
     fun songsWithoutSoundAreLeftAsTheyAre() {
-        assertEquals(1f, measure { }.gain)
-        assertEquals(1f, measure { add(FloatArray(96_000), 96_000) }.gain)
-        assertEquals(1f, measure { tone(0.1, -10.0) }.gain)
+        assertEquals(0f, measure { }.change(-9f))
+        assertEquals(0f, measure { add(FloatArray(96_000), 96_000) }.change(-9f))
+        assertEquals(0f, measure { tone(0.1, -10.0) }.change(-9f))
     }
 
-    private fun decibels(loudness: Loudness) = 20 * log10(loudness.gain)
-
     @Test
-    fun gainBringsSongsToTheSameLoudnessWithinLimits() {
-        assertEquals(-8f, decibels(Loudness(-8f, 0f)), 0.01f)
-        assertEquals(5f, decibels(Loudness(-21f, -3f)), 0.01f)
-        assertEquals(12f, decibels(Loudness(-50f, -30f)), 0.01f)
-        assertEquals(6f, decibels(Loudness(-26f, 0f)), 0.01f)
+    fun songsAreBroughtToTheAverageWithinLimits() {
+        assertEquals(-8f, Loudness(-8f, 0f).change(average = -16f), 0.01f)
+        assertEquals(5f, Loudness(-21f, -3f).change(average = -16f), 0.01f)
+        assertEquals(12f, Loudness(-50f, -30f).change(average = -16f), 0.01f)
+        assertEquals(6f, Loudness(-26f, 0f).change(average = -16f), 0.01f)
     }
 }

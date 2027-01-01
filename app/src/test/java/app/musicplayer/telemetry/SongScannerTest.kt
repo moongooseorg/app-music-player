@@ -14,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -39,6 +40,10 @@ class SongScannerTest {
     private val decoding: MutableSet<Long> = Collections.synchronizedSet(mutableSetOf())
     private val loud = Loudness(-10f, 0f)
     private val metrics = SongMetrics(loud, 128f)
+
+    /** Of song 3, which brings the average of the three songs to -12. */
+    private val quiet = SongMetrics(Loudness(-16f, -9f), 90f)
+    private val loudGain = decibelsToGain(-2f)
 
     @Before
     fun setUp() {
@@ -72,7 +77,7 @@ class SongScannerTest {
             checkActive()
             measured += id
             if (id == 9L) throw IOException("Broken")
-            metrics
+            if (id == 3L) quiet else metrics
         }
     }
 
@@ -103,7 +108,7 @@ class SongScannerTest {
         scan()
         assertEquals(listOf(1L, 2L, 3L), measured.sorted())
         assertFalse(state.isNeeded)
-        assertEquals(loud.gain, store.gain(1))
+        assertEquals(loudGain, store.gain(1))
 
         phone.mediaStore.add(4, "New")
         check()
@@ -121,7 +126,7 @@ class SongScannerTest {
         phone.mediaStore.move(1, newId = 20, folder = "Music/Sorted/")
         check()
         assertEquals(0, state.remaining)
-        assertEquals(loud.gain, store.gain(20))
+        assertEquals(loudGain, store.gain(20))
     }
 
     @Test
@@ -246,7 +251,7 @@ class SongScannerTest {
         assertEquals(metrics, store.metricsOf(20))
 
         store.override(20) { Overrides() }
-        assertEquals(loud.gain, store.gain(20))
+        assertEquals(loudGain, store.gain(20))
         store.setNormalize(false)
         store.override(20) { it.copy(change = 3f) }
         assertEquals(1f, store.gain(20))
@@ -268,12 +273,39 @@ class SongScannerTest {
         open()
         check()
         assertEquals(SongMetrics(loud, null), store.metricsOf(1))
-        assertEquals(loud.gain, store.gain(1))
+        assertEquals(loudGain, store.gain(1))
         assertEquals(3, state.remaining)
         assertFalse(state.scannedBefore)
         scan()
         assertEquals(metrics, store.metricsOf(1))
         assertEquals(0, state.remaining)
+    }
+
+    @Test
+    fun everySongIsBroughtToTheAverageOfAllSongs() {
+        check()
+        assertNull(store.average.value)
+        val third = runBlocking { SongRepository(phone.app).loadSongs() }.first { it.id == 3L }
+        scanner.processOnly(third)
+        waitUntil("the song is processed") { scanner.single.value == null }
+        // There is nothing to compare it with yet.
+        assertEquals(0f, store.changeOf(3))
+
+        endless = setOf(2)
+        scanner.start()
+        waitUntil("another song is measured") { state.remaining == 1 }
+        // The volume only changes once the scan is over.
+        assertEquals(-16f, store.average.value)
+        endless = emptySet()
+        waitUntil("the scan ends") { !state.scanning && !state.checking }
+        assertEquals(-12f, store.average.value)
+        assertEquals(listOf(-2f, -2f, 4f), (1L..3L).map(store::changeOf))
+
+        // The user's own changes do not count, and it is known again after a restart.
+        store.override(1) { it.copy(change = 5f) }
+        store = MetricsStore(phone.app)
+        waitUntil("the metrics are loaded") { store.average.value != null }
+        assertEquals(-12f, store.average.value)
     }
 
     @Test
@@ -287,7 +319,7 @@ class SongScannerTest {
         assertEquals(1f, store.gain(1))
         assertFalse(MetricsStore(phone.app).normalize.value)
         store.setNormalize(true)
-        assertEquals(loud.gain, store.gain(1))
+        assertEquals(loudGain, store.gain(1))
         assertTrue(MetricsStore(phone.app).normalize.value)
     }
 }

@@ -73,6 +73,7 @@ class SongScanner(
         scope.launch {
             try {
                 process(song)
+                store.updateAverage()
                 // While the library is being checked, that is about to publish this as well.
                 if (!_state.value.checking) publish(library)
             } finally {
@@ -88,9 +89,12 @@ class SongScanner(
             _state.value = _state.value.copy(checking = true, scanning = store.scanning)
             previous?.cancelAndJoin()
             store.identify(songs)
+            // The scan before this one may have been stopped halfway.
+            store.updateAverage()
             publish(songs)
             if (!store.scanning) return@launch
             scan(songs)
+            store.updateAverage()
             store.scanning = false
             publish(songs)
         }

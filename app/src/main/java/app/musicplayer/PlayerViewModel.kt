@@ -351,6 +351,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             else -> ScanResult.NOT_SCANNED
         },
         calculated = metricsStore.metricsOf(song.id),
+        calculatedChange = metricsStore.changeOf(song.id),
         overrides = metricsStore.overridesOf(song.id),
         processing = scanner.single.value == song.id,
     )
@@ -372,6 +373,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val song = _songs.value?.find { it.id == _player.value.songId } ?: return null
         return SongDebugInfo(
             metrics = readMetrics(song),
+            average = metricsStore.average.value,
             normalize = normalize.value,
             applied = metricsStore.applied?.takeIf { it.songId == song.id }?.change,
             effects = effects.value.enabled,

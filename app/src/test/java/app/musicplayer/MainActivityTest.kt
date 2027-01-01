@@ -529,6 +529,9 @@ class MainActivityTest {
 
         val song = Song(1, "Breathe", null, "1.mp3")
         runBlocking { phone.metrics.save(song, SongMetrics(Loudness(level = -26f, peak = -1f), bpm = 128f)) }
+        val other = Song(2, "Other", null, "2.mp3")
+        runBlocking { phone.metrics.save(other, SongMetrics(Loudness(level = -6f, peak = 0f), bpm = null)) }
+        phone.metrics.updateAverage()
         phone.metrics.setNormalize(true)
         phone.metrics.gain(1)
         waitForText("Processed")
@@ -537,7 +540,7 @@ class MainActivityTest {
         // Allowed, and applied.
         waitUntil("the change is applied") { count("+7.0 dB") == 2 }
         compose.onNodeWithText("Hide debug info").performScrollTo().performClick()
-        assertEquals(0, count("Average loudness"))
+        assertEquals(0, count("Song loudness"))
     }
 
     @Test

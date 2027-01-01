@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import app.musicplayer.telemetry.Loudness
 import app.musicplayer.telemetry.Overrides
 import app.musicplayer.telemetry.SongMetrics
 
@@ -30,6 +29,8 @@ data class CurrentMetrics(
     val song: Song,
     val state: ScanResult,
     val calculated: SongMetrics?,
+    /** The calculated change of the volume, in decibels. */
+    val calculatedChange: Float?,
     val overrides: Overrides?,
     /** Whether this song is being processed by itself. */
     val processing: Boolean,
@@ -38,6 +39,8 @@ data class CurrentMetrics(
 /** Everything that decides the volume of the current song. */
 data class SongDebugInfo(
     val metrics: CurrentMetrics,
+    /** The average loudness of all songs. */
+    val average: Float?,
     val normalize: Boolean,
     /** In decibels, or null while the player is not processing this song. */
     val applied: Float?,
@@ -65,10 +68,10 @@ private fun SongValues(info: SongDebugInfo) {
     Value(R.string.debug_scan, stringResource(info.metrics.state.label))
     info.metrics.calculated?.loudness?.let {
         Value(R.string.debug_loudness, stringResource(R.string.value_lufs, it.level))
-        Value(R.string.debug_target, stringResource(R.string.value_lufs, Loudness.TARGET))
+        info.average?.let { average -> Value(R.string.debug_average, stringResource(R.string.value_lufs, average)) }
         Value(R.string.debug_peak, decibels(it.peak))
-        Value(R.string.debug_wanted, decibels(it.wantedChange))
-        Value(R.string.debug_allowed, decibels(it.change))
+        info.average?.let { average -> Value(R.string.debug_wanted, decibels(it.wantedChange(average))) }
+        info.metrics.calculatedChange?.let { change -> Value(R.string.debug_allowed, decibels(change)) }
     }
     Value(R.string.debug_bpm, bpmText(info.metrics))
     info.metrics.overrides?.change?.let { Value(R.string.debug_your_volume, decibels(it)) }

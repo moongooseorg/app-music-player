@@ -140,10 +140,10 @@
     <string name="debug_scanned">Processed</string>
     <string name="debug_not_scanned">Not processed yet</string>
     <string name="debug_unreadable">Could not be read</string>
-    <string name="debug_loudness">Average loudness</string>
-    <string name="debug_target">Target loudness</string>
+    <string name="debug_loudness">Song loudness</string>
+    <string name="debug_average">Average loudness of all songs</string>
     <string name="debug_peak">Loudest moment</string>
-    <string name="debug_wanted">Change needed to reach target</string>
+    <string name="debug_wanted">Change needed to reach average</string>
     <string name="debug_allowed">Change allowed without distortion</string>
     <string name="debug_applied">Change applied right now</string>
     <string name="debug_not_processing">Not processing this song</string>

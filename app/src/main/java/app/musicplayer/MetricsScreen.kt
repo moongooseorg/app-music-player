@@ -135,7 +135,7 @@ private fun VolumeCard(
     normalize: Boolean,
     onChange: (Float?) -> Unit,
 ) {
-    val calculated = metrics.calculated?.loudness?.change
+    val calculated = metrics.calculatedChange
     val value = override ?: calculated ?: 0f
     val label = stringResource(R.string.adjust_volume)
     val text = decibels(value)

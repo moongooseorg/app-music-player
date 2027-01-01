@@ -68,6 +68,11 @@ class MetricsStore internal constructor(private val context: Context) {
     /** Whether to scan only one song at a time, which keeps the phone cooler. */
     val throttle: StateFlow<Boolean> = _throttle.asStateFlow()
 
+    private val _average = MutableStateFlow<Float?>(null)
+
+    /** The average loudness of all measured songs, which each song is brought to. */
+    val average: StateFlow<Float?> = _average.asStateFlow()
+
     /** Whether a scan was started and has not finished yet, even if the app was closed since. */
     var scanning: Boolean
         get() = preferences.getBoolean(SCANNING, false)
@@ -96,7 +101,7 @@ class MetricsStore internal constructor(private val context: Context) {
     /** What to multiply the song by, which is 1 while nothing is known about its volume. */
     fun gain(songId: Long?): Float {
         val change = if (_normalize.value && songId != null) {
-            overridesOf(songId)?.change ?: metricsOf(songId)?.loudness?.change ?: 0f
+            overridesOf(songId)?.change ?: changeOf(songId) ?: 0f
         } else {
             0f
         }
@@ -111,6 +116,22 @@ class MetricsStore internal constructor(private val context: Context) {
         private set
 
     fun metricsOf(songId: Long): SongMetrics? = measurementOf(songId)?.metrics
+
+    /** The calculated change of the volume in decibels, which is null while it is unknown. */
+    fun changeOf(songId: Long): Float? =
+        average.value?.let { metricsOf(songId)?.loudness?.change(it) }
+
+    /**
+     * To be called once songs have been measured, rather than after each one, as that would keep
+     * changing the volume of the song that is playing.
+     */
+    fun updateAverage() {
+        val levels = measurements.values.mapNotNull { it.metrics?.loudness }
+            .filter { it != Loudness.SILENT }
+            .map { it.level.toDouble() }
+        _average.value = if (levels.isEmpty()) null else levels.average().toFloat()
+        _revision.update { it + 1 }
+    }
 
     /** Null when the song cannot be overridden, as its file was not identified. */
     fun overridesOf(songId: Long): Overrides? =
@@ -244,7 +265,7 @@ class MetricsStore internal constructor(private val context: Context) {
                 }
             }
         }
-        _revision.update { it + 1 }
+        updateAverage()
     }
 
     private fun Cursor.floatOrNull(column: Int) = if (isNull(column)) null else getFloat(column)
@@ -264,6 +285,7 @@ class MetricsStore internal constructor(private val context: Context) {
             files.clear()
             measurements.clear()
             overrides.clear()
+            updateAverage()
         }
     }
 
