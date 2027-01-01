@@ -445,4 +445,25 @@ class MainActivityTest {
         waitUntil("repeat is off") { phone.player.repeatMode == Player.REPEAT_MODE_OFF }
         button.assertIsOff()
     }
+
+    @Test
+    fun settingsShowWhetherAScanIsNeededAndRunIt() {
+        launchWithSongs()
+        waitForButton("Settings, some songs have no loudness value yet")
+        press("Settings, some songs have no loudness value yet")
+        compose.onNodeWithText("3 songs have not been processed yet.").assertIsDisplayed()
+        press("About calculating loudness")
+        compose.onNodeWithText("Measures how loud each song is", substring = true).assertIsDisplayed()
+
+        // The fake phone has no decoders for these files.
+        compose.onNodeWithText("Calculate loudness").performClick()
+        waitForText("All songs have been processed.")
+        waitForText("Could not be read:")
+        compose.onNodeWithText("Music/1.mp3").assertIsDisplayed()
+        compose.onNodeWithText("Calculate loudness").assertIsNotEnabled()
+
+        compose.onNodeWithText("Normalize volume").assertIsOff().performClick().assertIsOn()
+        press("Back")
+        waitForButton("Settings")
+    }
 }

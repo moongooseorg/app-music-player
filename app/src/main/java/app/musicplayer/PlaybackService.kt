@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
 import android.provider.MediaStore
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -14,8 +15,11 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.MediaSession
@@ -23,6 +27,8 @@ import androidx.media3.session.MediaSessionService
 import app.musicplayer.effects.EffectStore
 import app.musicplayer.effects.EffectsProcessorChain
 import app.musicplayer.effects.SpeedAndPitch
+import app.musicplayer.loudness.LoudnessStore
+import app.musicplayer.loudness.SongAudioRenderer
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.MainScope
@@ -41,9 +47,9 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val history = ListeningHistory.get(this)
-        val player = QueuePlayer(createExoPlayer(this)) { history.current.sessions }
+        val player = QueuePlayer(createExoPlayer(this, LoudnessStore.get(this)::gain)) { history.current.sessions }
         player.addListener(SkipUnplayableSongs(player))
-        player.addListener(ListeningRecorder(player, history))
+        player.addListener(ListeningRecorder(player, history, scope))
         scope.launch {
             EffectStore.get(this@PlaybackService).settings
                 .map(SpeedAndPitch::playbackParameters)
@@ -105,8 +111,8 @@ class PlaybackService : MediaSessionService() {
 }
 
 @OptIn(UnstableApi::class)
-fun createExoPlayer(context: Context): ExoPlayer =
-    ExoPlayer.Builder(context, EffectsRenderersFactory(context))
+fun createExoPlayer(context: Context, songGain: (songId: Long?) -> Float = { 1f }): ExoPlayer =
+    ExoPlayer.Builder(context, EffectsRenderersFactory(context, songGain))
         // Makes formats without a seek table, such as raw AAC, seekable too.
         .setMediaSourceFactory(
             DefaultMediaSourceFactory(
@@ -130,7 +136,36 @@ fun createExoPlayer(context: Context): ExoPlayer =
 
 /** Puts the effects between the decoder and the speaker. */
 @OptIn(UnstableApi::class)
-private class EffectsRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
+private class EffectsRenderersFactory(
+    context: Context,
+    private val songGain: (songId: Long?) -> Float,
+) : DefaultRenderersFactory(context) {
+
+    /** The song whose sound is being processed, which only the playback thread uses. */
+    private var songId: Long? = null
+
+    override fun buildAudioRenderers(
+        context: Context,
+        extensionRendererMode: Int,
+        mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean,
+        audioSink: AudioSink,
+        eventHandler: Handler,
+        eventListener: AudioRendererEventListener,
+        out: ArrayList<Renderer>,
+    ) {
+        out += SongAudioRenderer(
+            context,
+            codecAdapterFactory,
+            mediaCodecSelector,
+            enableDecoderFallback,
+            eventHandler,
+            eventListener,
+            audioSink,
+            onSong = { songId = it },
+        )
+    }
+
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
@@ -140,7 +175,7 @@ private class EffectsRenderersFactory(context: Context) : DefaultRenderersFactor
         return DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-            .setAudioProcessorChain(EffectsProcessorChain { effects.settings.value })
+            .setAudioProcessorChain(EffectsProcessorChain({ songGain(songId) }) { effects.settings.value })
             .build()
     }
 }

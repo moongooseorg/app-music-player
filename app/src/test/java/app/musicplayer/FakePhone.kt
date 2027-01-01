@@ -19,6 +19,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaSessionService
 import app.musicplayer.effects.EffectSettings
 import app.musicplayer.effects.EffectStore
+import app.musicplayer.loudness.LoudnessStore
 import kotlinx.coroutines.runBlocking
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
@@ -36,11 +37,11 @@ class FakeMediaStore : ContentProvider() {
         execSQL(
             "CREATE TABLE audio (${Media._ID} INTEGER, ${Media.TITLE} TEXT, " +
                 "${Media.ARTIST} TEXT, ${Media.DISPLAY_NAME} TEXT, ${Media.IS_MUSIC} INTEGER, " +
-                "${Media.RELATIVE_PATH} TEXT)",
+                "${Media.RELATIVE_PATH} TEXT, ${Media.SIZE} INTEGER, ${Media.DATE_MODIFIED} INTEGER)",
         )
     }
     private val unplayable = mutableSetOf<Long>()
-    private val audio by lazy { File.createTempFile("silence", ".wav").apply { writeBytes(silence()) } }
+    private val audio = mutableMapOf<Long, File>()
 
     /** Makes queries return no cursor, as Android does when the media store is unavailable. */
     var unavailable = false
@@ -53,6 +54,7 @@ class FakeMediaStore : ContentProvider() {
         isMusic: Boolean = true,
         playable: Boolean = true,
         folder: String? = "Music/",
+        modified: Long = 0,
     ) {
         database.insertOrThrow(
             "audio",
@@ -64,9 +66,28 @@ class FakeMediaStore : ContentProvider() {
                 put(Media.DISPLAY_NAME, fileName)
                 put(Media.IS_MUSIC, if (isMusic) 1 else 0)
                 put(Media.RELATIVE_PATH, folder)
+                put(Media.DATE_MODIFIED, modified)
             },
         )
         if (!playable) unplayable += id
+    }
+
+    /** Android may give a file another id when it is moved. */
+    fun move(id: Long, newId: Long, folder: String) {
+        val changes = ContentValues().apply {
+            put(Media._ID, newId)
+            put(Media.RELATIVE_PATH, folder)
+        }
+        database.update("audio", changes, "${Media._ID} = $id", null)
+        audio.remove(id)?.let { audio[newId] = it }
+    }
+
+    /** Every song has its own content, which starts with its id. */
+    private fun audioOf(id: Long) = audio.getOrPut(id) {
+        File.createTempFile("silence", ".wav").apply {
+            deleteOnExit()
+            writeBytes(silence().also { ByteBuffer.wrap(it).putLong(44, id) })
+        }
     }
 
     override fun onCreate() = true
@@ -84,8 +105,9 @@ class FakeMediaStore : ContentProvider() {
     }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        if (ContentUris.parseId(uri) in unplayable) throw FileNotFoundException(uri.toString())
-        return ParcelFileDescriptor.open(audio, ParcelFileDescriptor.MODE_READ_ONLY)
+        val id = ContentUris.parseId(uri)
+        if (id in unplayable) throw FileNotFoundException(uri.toString())
+        return ParcelFileDescriptor.open(audioOf(id), ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
     override fun getType(uri: Uri) = "audio/x-wav"
@@ -122,6 +144,8 @@ class FakePhone {
     val effects: EffectStore = EffectStore.get(app).apply { change { EffectSettings() } }
     val history: ListeningHistory =
         ListeningHistory.get(app).apply { change { ListeningSessions() } }
+    val loudness: LoudnessStore =
+        LoudnessStore.get(app).apply { runBlocking { forgetEverything() } }
     val service: ServiceController<PlaybackService> =
         Robolectric.buildService(PlaybackService::class.java).create()
 

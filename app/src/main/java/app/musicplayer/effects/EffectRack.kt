@@ -8,11 +8,20 @@ class EffectRack(sampleRate: Int, private val channels: Int) {
     private val slots = effectGroups.filterIsInstance<AudioEffect>()
         .map { EffectSlot(it, sampleRate, channels) }
     private val limiter = Limiter(sampleRate, channels)
+    private val volume = Smoothed(sampleRate)
 
     /** Whether the sound would come out exactly as it went in. */
-    fun isIdle(settings: EffectSettings): Boolean = slots.all { it.isIdle(settings) }
+    fun isIdle(settings: EffectSettings, gain: Float): Boolean {
+        volume.target = gain
+        return gain == 1f && volume.isSettled && slots.all { it.isIdle(settings) }
+    }
 
-    fun process(samples: FloatArray, frames: Int, settings: EffectSettings) {
+    fun process(samples: FloatArray, frames: Int, settings: EffectSettings, gain: Float) {
+        volume.target = gain
+        for (frame in 0 until frames) {
+            val now = volume.next()
+            for (i in frame * channels until (frame + 1) * channels) samples[i] *= now
+        }
         slots.forEach { it.process(samples, frames, settings) }
         limiter.process(samples, frames)
     }

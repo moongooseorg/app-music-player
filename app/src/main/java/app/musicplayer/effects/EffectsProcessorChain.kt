@@ -13,8 +13,8 @@ class EffectsProcessorChain private constructor(
     private val builtIn: DefaultAudioProcessorChain,
 ) : DefaultAudioSink.AudioProcessorChain by builtIn {
 
-    constructor(settings: () -> EffectSettings) :
-        this(EffectsAudioProcessor(settings), DefaultAudioProcessorChain())
+    constructor(gain: () -> Float = { 1f }, settings: () -> EffectSettings) :
+        this(EffectsAudioProcessor(gain, settings), DefaultAudioProcessorChain())
 
     private val processors = arrayOf(effects, *builtIn.audioProcessors.map(::EndsOnce).toTypedArray())
 

@@ -102,4 +102,21 @@ class ListeningHistoryTest {
         history.change { sessions }
         assertEquals(sessions, ListeningHistory(app).current)
     }
+
+    @Test
+    fun anEnjoyedSongIsForgottenInEverySession() {
+        val sessions = ListeningSessions(listOf(setOf(1, 2), setOf(1), setOf(3)), lastPlayedAt = 5)
+        assertEquals(
+            ListeningSessions(listOf(setOf(2), emptySet(), setOf(3)), lastPlayedAt = 5),
+            sessions.enjoyed(1),
+        )
+    }
+
+    @Test
+    fun sessionsWithoutSkippedSongsSurviveClosingTheApp() {
+        val app = RuntimeEnvironment.getApplication()
+        val sessions = ListeningSessions(listOf(emptySet(), setOf(3)), lastPlayedAt = 5)
+        ListeningHistory(app).change { sessions }
+        assertEquals(sessions, ListeningHistory(app).current)
+    }
 }

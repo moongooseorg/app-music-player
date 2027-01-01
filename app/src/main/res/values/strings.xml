@@ -95,6 +95,22 @@
     <string name="value_left">Left %1$d%%</string>
     <string name="value_right">Right %1$d%%</string>
     <string name="value_centre">Centre</string>
+    <string name="settings">Settings</string>
+    <string name="settings_scan_needed">Settings, some songs have no loudness value yet</string>
+    <string name="normalize">Normalize volume</string>
+    <string name="normalize_hint">Plays all songs at a similar volume. Songs that have not been processed play at their original volume.</string>
+    <string name="calculate_loudness">Calculate loudness</string>
+    <string name="stop_scan">Stop</string>
+    <string name="about_loudness">About calculating loudness</string>
+    <string name="loudness_explanation">Measures how loud each song is, so that they all play at a similar volume. Your music files are not changed. Only new songs are scanned next time.</string>
+    <string name="checking_songs">Checking for new songs…</string>
+    <string name="scan_progress">%1$d processed, %2$d remaining</string>
+    <string name="all_processed">All songs have been processed.</string>
+    <string name="unreadable_songs">Could not be read:</string>
+    <plurals name="songs_to_process">
+        <item quantity="one">%d song has not been processed yet.</item>
+        <item quantity="other">%d songs have not been processed yet.</item>
+    </plurals>
     <plurals name="song_count">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>

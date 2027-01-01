@@ -8,11 +8,14 @@ import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 
 /**
- * Passes the decoded song through the effects on its way to the speaker. While they are off, the
- * audio is handed on untouched.
+ * Passes the decoded song through the effects on its way to the speaker, after multiplying it by
+ * [gain]. While neither changes anything, the audio is handed on untouched.
  */
 @OptIn(UnstableApi::class)
-class EffectsAudioProcessor(private val settings: () -> EffectSettings) : BaseAudioProcessor() {
+class EffectsAudioProcessor(
+    private val gain: () -> Float = { 1f },
+    private val settings: () -> EffectSettings,
+) : BaseAudioProcessor() {
 
     private var rack: EffectRack? = null
     private var samples = FloatArray(0)
@@ -38,14 +41,15 @@ class EffectsAudioProcessor(private val settings: () -> EffectSettings) : BaseAu
         if (!inputBuffer.hasRemaining()) return
         val output = replaceOutputBuffer(inputBuffer.remaining())
         val settings = settings()
+        val gain = gain()
         val rack = rack
-        if (rack == null || rack.isIdle(settings)) {
+        if (rack == null || rack.isIdle(settings, gain)) {
             output.put(inputBuffer)
         } else {
             val count = inputBuffer.remaining() / Short.SIZE_BYTES
             if (samples.size < count) samples = FloatArray(count)
             for (i in 0 until count) samples[i] = inputBuffer.getShort() / FULL_SCALE
-            rack.process(samples, count / inputAudioFormat.channelCount, settings)
+            rack.process(samples, count / inputAudioFormat.channelCount, settings, gain)
             for (i in 0 until count) output.putShort(toShort(samples[i]))
         }
         output.flip()

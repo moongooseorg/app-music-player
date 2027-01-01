@@ -25,9 +25,10 @@ class EffectsAudioProcessorTest {
 
     private val on = EffectSettings(enabled = true)
     private var settings = on
+    private var gain = 1f
 
     private fun processor(rate: Int = RATE, channels: Int = 2) =
-        EffectsAudioProcessor { settings }.apply {
+        EffectsAudioProcessor({ gain }) { settings }.apply {
             configure(AudioFormat(rate, channels, C.ENCODING_PCM_16BIT))
             flush()
         }
@@ -79,6 +80,27 @@ class EffectsAudioProcessorTest {
         set("eq_60" to 12f, "reverb" to 100f)
         settings = settings.copy(enabled = false)
         assertArrayEquals(input, processor().run(input))
+    }
+
+    @Test
+    fun gainChangesTheVolumeWhileTheEffectsAreOff() {
+        settings = EffectSettings()
+        gain = 0.5f
+        assertEquals(-6.0, changeInDecibels(tone(440, 0.5)), 0.1)
+        gain = 2f
+        assertEquals(6.0, changeInDecibels(tone(440, 0.2)), 0.1)
+    }
+
+    @Test
+    fun withoutGainTheSoundSoonIsUntouchedAgain() {
+        settings = EffectSettings()
+        gain = 0.5f
+        val processor = processor()
+        val input = tone(440, 0.5)
+        processor.run(input)
+        gain = 1f
+        processor.run(input)
+        assertArrayEquals(input, processor.run(input))
     }
 
     @Test

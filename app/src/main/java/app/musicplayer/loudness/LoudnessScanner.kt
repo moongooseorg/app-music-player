@@ -1,0 +1,125 @@
+package app.musicplayer.loudness
+
+import android.media.MediaCodec
+import app.musicplayer.Song
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** [remaining] is 0 until the library has been checked. */
+data class ScanState(
+    val checking: Boolean = true,
+    val scanning: Boolean = false,
+    val processed: Int = 0,
+    val remaining: Int = 0,
+    val unreadable: List<Song> = emptyList(),
+) {
+    val isNeeded: Boolean get() = remaining > 0 && !scanning
+}
+
+/**
+ * Finds songs of unknown loudness and measures them when asked to. Stops along with the [scope],
+ * which must use the main thread, and then goes on at the next [check].
+ */
+class LoudnessScanner(
+    private val store: LoudnessStore,
+    private val scope: CoroutineScope,
+    private val measure: (songId: Long, checkActive: () -> Unit) -> Loudness,
+) {
+    private val _state = MutableStateFlow(ScanState())
+    val state: StateFlow<ScanState> = _state.asStateFlow()
+
+    private var library = emptyList<Song>()
+    private var job: Job? = null
+
+    fun check(songs: List<Song>) {
+        if (job?.isActive == true && songs == library) return
+        library = songs
+        restart()
+    }
+
+    fun start() {
+        store.scanning = true
+        restart()
+    }
+
+    fun stop() {
+        store.scanning = false
+        restart()
+    }
+
+    private fun restart() {
+        val previous = job
+        val songs = library
+        job = scope.launch {
+            _state.value = _state.value.copy(checking = true, scanning = store.scanning)
+            previous?.cancelAndJoin()
+            store.identify(songs)
+            publish(songs)
+            if (!store.scanning) return@launch
+            scan(songs)
+            store.scanning = false
+            publish(songs)
+        }
+    }
+
+    private suspend fun scan(songs: List<Song>) = coroutineScope {
+        val waiting = songs.filter(::isWaiting).iterator()
+        repeat(workers) {
+            launch {
+                while (waiting.hasNext()) {
+                    val song = waiting.next()
+                    // A copy of this song may have been measured in the meantime.
+                    if (!store.isProcessed(song)) process(song)
+                    publish(songs)
+                }
+            }
+        }
+    }
+
+    private suspend fun process(song: Song) {
+        val loudness = try {
+            withContext(Dispatchers.IO) { measure(song.id) { ensureActive() } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: MediaCodec.CodecException) {
+            // The phone may only have been too busy, in which case the song stays unprocessed.
+            if (e.isTransient || e.errorCode in busyErrors) return
+            null
+        } catch (_: Exception) {
+            null
+        }
+        store.save(song, loudness)
+    }
+
+    private fun isWaiting(song: Song) = !store.isProcessed(song) && !store.isUnreadable(song)
+
+    private fun publish(songs: List<Song>) {
+        val remaining = songs.count(::isWaiting)
+        _state.value = ScanState(
+            checking = false,
+            scanning = store.scanning,
+            processed = songs.size - remaining,
+            remaining = remaining,
+            unreadable = songs.filter(store::isUnreadable),
+        )
+    }
+
+    private companion object {
+        /** Leaves most of the phone free for playing music. */
+        val workers = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
+        val busyErrors = setOf(
+            MediaCodec.CodecException.ERROR_INSUFFICIENT_RESOURCE,
+            MediaCodec.CodecException.ERROR_RECLAIMED,
+        )
+    }
+}

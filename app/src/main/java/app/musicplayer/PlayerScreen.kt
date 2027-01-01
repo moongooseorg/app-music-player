@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -51,10 +53,12 @@ fun PlayerScreen(
     viewModel: PlayerViewModel,
     onManagePlaylists: () -> Unit,
     onOpenEffects: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val songs by viewModel.songs.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
+    val scan by viewModel.scan.collectAsStateWithLifecycle()
     val player by viewModel.player.collectAsStateWithLifecycle()
 
     val folder by viewModel.openFolder.collectAsStateWithLifecycle()
@@ -89,11 +93,12 @@ fun PlayerScreen(
         modifier = Modifier.imePadding(),
         topBar = {
             Row(
-                Modifier.statusBarsPadding().padding(start = 4.dp, end = 16.dp).padding(vertical = 8.dp),
+                Modifier.statusBarsPadding().padding(horizontal = 4.dp).padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ControlButton(R.drawable.ic_playlist, R.string.manage_playlists, onManagePlaylists)
-                SearchField(query, viewModel::search, Modifier.weight(1f).padding(start = 4.dp))
+                SearchField(query, viewModel::search, Modifier.weight(1f).padding(horizontal = 4.dp))
+                SettingsButton(scan.isNeeded, onOpenSettings)
             }
         },
         bottomBar = {
@@ -141,6 +146,17 @@ fun PlayerScreen(
                     )
                 }
             }
+        }
+    }
+}
+
+/** The dot shows that there are songs to calculate the loudness of. */
+@Composable
+private fun SettingsButton(scanNeeded: Boolean, onClick: () -> Unit) {
+    val label = if (scanNeeded) R.string.settings_scan_needed else R.string.settings
+    IconButton(onClick = onClick) {
+        BadgedBox(badge = { if (scanNeeded) Badge() }) {
+            Icon(painterResource(R.drawable.ic_settings), stringResource(label))
         }
     }
 }

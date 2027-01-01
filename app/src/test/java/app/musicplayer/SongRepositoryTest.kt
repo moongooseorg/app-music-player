@@ -29,9 +29,9 @@ class SongRepositoryTest {
 
     @Test
     fun readsEveryField() {
-        mediaStore.add(5, "The Chain", "Fleetwood Mac", "chain.mp3", folder = "Music/Normal/Fleetwood Mac/")
+        mediaStore.add(5, "The Chain", "Fleetwood Mac", "chain.mp3", folder = "Music/Normal/Fleetwood Mac/", modified = 7)
         val folder = listOf("Music", "Normal", "Fleetwood Mac")
-        assertEquals(listOf(Song(5, "The Chain", "Fleetwood Mac", "chain.mp3", folder)), load())
+        assertEquals(listOf(Song(5, "The Chain", "Fleetwood Mac", "chain.mp3", folder, modified = 7)), load())
     }
 
     @Test

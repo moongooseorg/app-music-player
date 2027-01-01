@@ -137,6 +137,34 @@ class PlaybackServiceTest {
     }
 
     @Test
+    fun aSongPlayedForHalfItsDurationNoLongerCountsAsHeard() {
+        phone.history.change { ListeningSessions(listOf(setOf(1, 9))) }
+        startThreeSongs(start = 0)
+        waitUntil("most of the first half has played") { phone.player.currentPosition >= 25_000 }
+        assertTrue(heard.any { 1L in it })
+        waitUntil("half the song has played") { phone.player.currentPosition >= 32_000 }
+        assertTrue(heard.none { 1L in it })
+
+        phone.player.pause()
+        waitUntil("playback pauses") { !phone.player.isPlaying }
+        phone.player.play()
+        waitUntil("playback resumes") { phone.player.isPlaying }
+        assertTrue(heard.none { 1L in it })
+
+        press(KeyEvent.KEYCODE_MEDIA_NEXT)
+        waitUntil("the second song counts as heard") { heard.first() == setOf(2L) }
+        assertTrue(heard.none { 1L in it })
+    }
+
+    @Test
+    fun jumpingAheadInASongDoesNotCountAsPlayingIt() {
+        startThreeSongs(start = 0)
+        phone.player.seekTo(40_000)
+        waitUntil("the song plays on") { phone.player.currentPosition >= 45_000 }
+        assertEquals(listOf(setOf(1L)), heard)
+    }
+
+    @Test
     fun songsThatNeverPlayDoNotCountAsHeard() {
         phone.mediaStore.add(1, "Broken", playable = false)
         phone.mediaStore.add(2, "Fine")

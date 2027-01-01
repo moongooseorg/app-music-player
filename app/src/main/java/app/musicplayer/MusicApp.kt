@@ -17,6 +17,7 @@ fun MusicApp(
 ) {
     var managingPlaylists by rememberSaveable { mutableStateOf(false) }
     var changingEffects by rememberSaveable { mutableStateOf(false) }
+    var changingSettings by rememberSaveable { mutableStateOf(false) }
     // Keeps the player's scroll position while another screen is open.
     val screens = rememberSaveableStateHolder()
     when {
@@ -26,11 +27,24 @@ fun MusicApp(
             val effects by viewModel.effects.collectAsStateWithLifecycle()
             EffectsScreen(effects, viewModel::changeEffects, onClose = { changingEffects = false })
         }
+        changingSettings -> {
+            val normalize by viewModel.normalize.collectAsStateWithLifecycle()
+            val scan by viewModel.scan.collectAsStateWithLifecycle()
+            SettingsScreen(
+                normalize,
+                scan,
+                onNormalize = viewModel::setNormalize,
+                onStartScan = viewModel::startScan,
+                onStopScan = viewModel::stopScan,
+                onClose = { changingSettings = false },
+            )
+        }
         else -> screens.SaveableStateProvider("player") {
             PlayerScreen(
                 viewModel,
                 onManagePlaylists = { managingPlaylists = true },
                 onOpenEffects = { changingEffects = true },
+                onOpenSettings = { changingSettings = true },
             )
         }
     }

@@ -2,6 +2,7 @@ package app.musicplayer.effects
 
 import app.musicplayer.R
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.pow
@@ -31,6 +32,9 @@ class Smoothed(sampleRate: Int, seconds: Float = 0.02f) {
             field = value
             if (current.isNaN()) current = value
         }
+
+    /** Whether what is left to go would not be heard. */
+    val isSettled: Boolean get() = abs(target - current) < 0.0001f
 
     /** To be called once per frame. */
     fun next(): Float {

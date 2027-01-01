@@ -15,6 +15,8 @@ class SongRepository(private val context: Context) {
             Media.ARTIST,
             Media.DISPLAY_NAME,
             Media.RELATIVE_PATH,
+            Media.SIZE,
+            Media.DATE_MODIFIED,
         )
         val songs = mutableListOf<Song>()
         context.contentResolver.query(
@@ -32,6 +34,8 @@ class SongRepository(private val context: Context) {
                     artist = cursor.getString(2)?.takeIf { it != MediaStore.UNKNOWN_STRING },
                     fileName = fileName,
                     folder = folderPath(cursor.getString(4).orEmpty()),
+                    size = cursor.getLong(5),
+                    modified = cursor.getLong(6),
                 )
             }
         }

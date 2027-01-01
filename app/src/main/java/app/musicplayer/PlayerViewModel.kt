@@ -15,6 +15,10 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import app.musicplayer.effects.EffectSettings
 import app.musicplayer.effects.EffectStore
+import app.musicplayer.loudness.LoudnessScanner
+import app.musicplayer.loudness.LoudnessStore
+import app.musicplayer.loudness.ScanState
+import app.musicplayer.loudness.SongDecoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -57,6 +61,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val history = ListeningHistory.get(application)
 
     val effects: StateFlow<EffectSettings> = effectStore.settings
+
+    private val loudnessStore = LoudnessStore.get(application)
+    private val scanner = LoudnessScanner(loudnessStore, viewModelScope) { songId, checkActive ->
+        SongDecoder(application).measure(songId, checkActive)
+    }
+    val normalize: StateFlow<Boolean> = loudnessStore.normalize
+    val scan: StateFlow<ScanState> = scanner.state
 
     /** Null until the library has been read. */
     private val _songs = MutableStateFlow<List<Song>?>(null)
@@ -137,6 +148,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val songs = repository.loadSongs()
             _songs.value = songs
+            scanner.check(songs)
             location.update {
                 it?.copy(folder = nearestFolderWithSongs(songs, it.folder))
                     ?: Location(homeFolder(songs), playlistStore.openId)
@@ -306,6 +318,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Heard right away, as the playback service follows the same settings. */
     fun changeEffects(change: (EffectSettings) -> EffectSettings) = effectStore.change(change)
+
+    fun setNormalize(on: Boolean) = loudnessStore.setNormalize(on)
+
+    fun startScan() = scanner.start()
+
+    fun stopScan() = scanner.stop()
 
     private fun publish(player: Player) {
         _player.value = PlayerState(
