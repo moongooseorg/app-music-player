@@ -4,6 +4,7 @@ import android.content.Context
 import app.musicplayer.FakePhone
 import app.musicplayer.Song
 import app.musicplayer.SongRepository
+import app.musicplayer.idleMain
 import app.musicplayer.waitUntil
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -12,6 +13,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +34,7 @@ class LoudnessScannerTest {
 
     /** Songs that take forever to decode. */
     @Volatile private var endless = emptySet<Long>()
+    private val decoding: MutableSet<Long> = Collections.synchronizedSet(mutableSetOf())
     private val loud = Loudness(-10f, 0f)
 
     @Before
@@ -39,6 +42,7 @@ class LoudnessScannerTest {
         phone = FakePhone()
         store = LoudnessStore(phone.app)
         store.setNormalize(true)
+        store.setThrottle(false)
         for (id in 1L..3L) phone.mediaStore.add(id, "Song $id")
         open()
     }
@@ -53,9 +57,14 @@ class LoudnessScannerTest {
         scope.cancel()
         scope = MainScope()
         scanner = LoudnessScanner(store, scope) { id, checkActive ->
-            while (id in endless) {
-                checkActive()
-                Thread.sleep(1)
+            decoding += id
+            try {
+                while (id in endless) {
+                    checkActive()
+                    Thread.sleep(1)
+                }
+            } finally {
+                decoding -= id
             }
             checkActive()
             measured += id
@@ -159,6 +168,43 @@ class LoudnessScannerTest {
         assertTrue(state.isNeeded)
         assertFalse(state.scannedBefore)
         assertEquals(emptyList<Long>(), measured)
+    }
+
+    @Test
+    fun aThrottledScanMeasuresOneSongAtATime() {
+        endless = setOf(1, 2, 3)
+        store.setThrottle(true)
+        assertTrue(LoudnessStore(phone.app).throttle.value)
+        check()
+        scanner.start()
+        for (remaining in 3 downTo 1) {
+            waitUntil("a song is decoded") { state.remaining == remaining && decoding.size == 1 }
+            // Gives a second song the chance to start, which it must not take.
+            repeat(20) {
+                idleMain()
+                Thread.sleep(5)
+                assertEquals(1, decoding.size)
+            }
+            endless = endless - decoding.toSet()
+        }
+        waitUntil("the scan ends") { !state.scanning && !state.checking }
+        assertEquals(listOf(1L, 2L, 3L), measured.sorted())
+    }
+
+    @Test
+    fun throttlingCanBeSwitchedOffDuringAScan() {
+        // Phones with few processor cores never scan songs side by side.
+        assumeTrue(Runtime.getRuntime().availableProcessors() >= 4)
+        endless = setOf(1, 2, 3)
+        store.setThrottle(true)
+        check()
+        scanner.start()
+        waitUntil("a song is decoded") { decoding.size == 1 }
+        store.setThrottle(false)
+        waitUntil("more songs are decoded") { decoding.size >= 2 }
+        endless = emptySet()
+        waitUntil("the scan ends") { !state.scanning && !state.checking }
+        assertEquals(listOf(1L, 2L, 3L), measured.sorted())
     }
 
     @Test

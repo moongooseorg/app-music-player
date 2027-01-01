@@ -50,6 +50,11 @@ class LoudnessStore internal constructor(private val context: Context) {
     private val _normalize = MutableStateFlow(preferences.getBoolean(NORMALIZE, false))
     val normalize: StateFlow<Boolean> = _normalize.asStateFlow()
 
+    private val _throttle = MutableStateFlow(preferences.getBoolean(THROTTLE, false))
+
+    /** Whether to scan only one song at a time, which keeps the phone cooler. */
+    val throttle: StateFlow<Boolean> = _throttle.asStateFlow()
+
     /** Whether a scan was started and has not finished yet, even if the app was closed since. */
     var scanning: Boolean
         get() = preferences.getBoolean(SCANNING, false)
@@ -68,6 +73,11 @@ class LoudnessStore internal constructor(private val context: Context) {
     fun setNormalize(on: Boolean) {
         _normalize.value = on
         preferences.edit { putBoolean(NORMALIZE, on) }
+    }
+
+    fun setThrottle(on: Boolean) {
+        _throttle.value = on
+        preferences.edit { putBoolean(THROTTLE, on) }
     }
 
     /** What to multiply the song by, which is 1 while its loudness is unknown. */
@@ -181,6 +191,7 @@ class LoudnessStore internal constructor(private val context: Context) {
     @VisibleForTesting
     suspend fun forgetEverything() {
         setNormalize(false)
+        setThrottle(false)
         scanning = false
         scannedBefore = false
         withContext(queue) {
@@ -217,6 +228,7 @@ class LoudnessStore internal constructor(private val context: Context) {
 
     companion object {
         private const val NORMALIZE = "normalize"
+        private const val THROTTLE = "throttle"
         private const val SCANNING = "scanning"
         private const val SCANNED_BEFORE = "scanned_before"
         private const val PART_SIZE = 64 * 1024

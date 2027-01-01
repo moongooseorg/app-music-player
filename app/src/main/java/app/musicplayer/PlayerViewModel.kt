@@ -68,6 +68,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         SongDecoder(application).measure(songId, checkActive)
     }
     val normalize: StateFlow<Boolean> = loudnessStore.normalize
+    val throttleScan: StateFlow<Boolean> = loudnessStore.throttle
     val scan: StateFlow<ScanState> = scanner.state
 
     /** Null until the library has been read. */
@@ -345,6 +346,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setNormalize(on: Boolean) = loudnessStore.setNormalize(on)
+
+    fun setThrottleScan(on: Boolean) = loudnessStore.setThrottle(on)
 
     fun startScan() = scanner.start()
 

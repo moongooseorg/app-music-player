@@ -103,6 +103,8 @@
     <string name="scan">Scan songs</string>
     <string name="no_new_songs">No new songs to scan</string>
     <string name="stop_scan">Stop scanning</string>
+    <string name="throttle_scan">Throttle Scan Speed</string>
+    <string name="throttle_scan_hint">Scans one song at a time to keep your phone cooler. Scanning takes longer.</string>
     <string name="normalize">Enable Normalized Volume</string>
     <string name="show_debug">Show debug info</string>
     <string name="hide_debug">Hide debug info</string>

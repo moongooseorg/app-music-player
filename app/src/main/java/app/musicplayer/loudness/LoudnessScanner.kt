@@ -12,6 +12,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -77,15 +79,19 @@ class LoudnessScanner(
     }
 
     private suspend fun scan(songs: List<Song>) = coroutineScope {
-        val waiting = songs.filter(::isWaiting).iterator()
-        repeat(workers) {
+        val running = MutableStateFlow(0)
+        // Throttling can be switched during a scan, and then applies from the next song on.
+        val canStart = combine(running, store.throttle) { count, throttle ->
+            count < if (throttle) 1 else workers
+        }
+        for (song in songs.filter(::isWaiting)) {
+            canStart.first { it }
+            running.value++
             launch {
-                while (waiting.hasNext()) {
-                    val song = waiting.next()
-                    // A copy of this song may have been measured in the meantime.
-                    if (!store.isProcessed(song)) process(song)
-                    publish(songs)
-                }
+                // A copy of this song may have been measured in the meantime.
+                if (!store.isProcessed(song)) process(song)
+                publish(songs)
+                running.value--
             }
         }
     }

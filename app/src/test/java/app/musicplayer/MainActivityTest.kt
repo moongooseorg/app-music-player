@@ -468,6 +468,8 @@ class MainActivityTest {
         compose.onNodeWithText("We can scan each song", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Enable Normalized Volume").assertIsOff().assertIsNotEnabled()
 
+        compose.onNodeWithText("Throttle Scan Speed").assertIsOff().performClick().assertIsOn()
+
         compose.onNodeWithText("Scan 3 songs").performClick()
         waitForText("No new songs to scan")
         assertEquals(0, compose.onAllNodesWithText("remaining", substring = true).fetchSemanticsNodes().size)

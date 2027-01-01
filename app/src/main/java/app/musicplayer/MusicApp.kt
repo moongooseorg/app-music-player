@@ -29,12 +29,15 @@ fun MusicApp(
         }
         changingSettings -> {
             val normalize by viewModel.normalize.collectAsStateWithLifecycle()
+            val throttleScan by viewModel.throttleScan.collectAsStateWithLifecycle()
             val scan by viewModel.scan.collectAsStateWithLifecycle()
             SettingsScreen(
                 normalize,
+                throttleScan,
                 scan,
                 debugInfo = { viewModel.debugInfo.collectAsStateWithLifecycle().value },
                 onNormalize = viewModel::setNormalize,
+                onThrottleScan = viewModel::setThrottleScan,
                 onStartScan = viewModel::startScan,
                 onStopScan = viewModel::stopScan,
                 onClose = { changingSettings = false },

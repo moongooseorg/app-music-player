@@ -1,6 +1,7 @@
 package app.musicplayer
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,9 +43,11 @@ import app.musicplayer.loudness.ScanState
 @Composable
 fun SettingsScreen(
     normalize: Boolean,
+    throttleScan: Boolean,
     scan: ScanState,
     debugInfo: @Composable () -> SongDebugInfo?,
     onNormalize: (Boolean) -> Unit,
+    onThrottleScan: (Boolean) -> Unit,
     onStartScan: () -> Unit,
     onStopScan: () -> Unit,
     onClose: () -> Unit,
@@ -67,7 +70,10 @@ fun SettingsScreen(
             Card(Modifier.fillMaxWidth().padding(16.dp)) {
                 ScanSection(scan, onStartScan, onStopScan)
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                NormalizeSwitch(normalize, scan.canNormalize, onNormalize)
+                SwitchRow(R.string.throttle_scan, throttleScan, onThrottleScan, hint = R.string.throttle_scan_hint)
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                // Cannot be switched on before there is anything to normalize, but can always be switched off.
+                SwitchRow(R.string.normalize, normalize, onNormalize, enabled = normalize || scan.canNormalize)
             }
             OutlinedButton({ debugging = !debugging }, Modifier.fillMaxWidth().padding(16.dp)) {
                 Text(stringResource(if (debugging) R.string.hide_debug else R.string.show_debug))
@@ -127,15 +133,20 @@ private fun NewSongsNotice(count: Int) {
     }
 }
 
-/** Cannot be switched on before there is anything to normalize, but can always be switched off. */
 @Composable
-private fun NormalizeSwitch(on: Boolean, available: Boolean, onChange: (Boolean) -> Unit) {
-    val enabled = on || available
+private fun SwitchRow(
+    @StringRes label: Int,
+    on: Boolean,
+    onChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+    @StringRes hint: Int? = null,
+) {
     ListItem(
         modifier = Modifier
             .toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .alpha(if (enabled) 1f else 0.5f),
-        headlineContent = { Text(stringResource(R.string.normalize)) },
+        headlineContent = { Text(stringResource(label)) },
+        supportingContent = hint?.let { { Text(stringResource(it)) } },
         trailingContent = { Switch(checked = on, onCheckedChange = null, enabled = enabled) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
